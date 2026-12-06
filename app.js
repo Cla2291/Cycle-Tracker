@@ -180,6 +180,10 @@ function generateShortInviteCode() {
 // 2) Codice sincronizzato completo con giorni di flusso: CCS-<base64 compatto>
 function generateSyncedCode() {
   const cleanDays = getCleanSortedDays(state.periodDays);
+  if (state.profile.currentlyBleeding && !cleanDays.includes(todayISO)) {
+    cleanDays.push(todayISO);
+    cleanDays.sort();
+  }
   const lastISO = cleanDays.length ? cleanDays[cleanDays.length - 1] : "";
   const avg = Math.min(50, Math.max(18, Number(getEffectiveAvgCycle()) || 28));
   const compactPayload = {
@@ -314,7 +318,7 @@ function getCycleStats(cycles, fallbackAvg = 28) {
   return { avgCycle, avgPeriod };
 }
 
-// Previsione estesa ad almeno 6 mesi (8 cicli futuri + ciclo corrente)
+// Previsione estesa ad almeno 6 mesi (10 cicli totali: 1 precedente + corrente + 8 futuri)
 function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
   const safeAvgCycle = Math.min(50, Math.max(18, Number(avgCycle) || 28));
   const safeAvgPeriod = Math.min(10, Math.max(3, Number(avgPeriod) || 5));
@@ -360,7 +364,6 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
   const ovulationSet = new Set();
   const lutealSet = new Set();
 
-  // Include 1 ciclo precedente, il ciclo corrente e 8 cicli futuri (~7-8 mesi di previsione)
   const cyclesToProject = 10;
   const baseStart = addDays(currentCycleStart, -safeAvgCycle);
   let primaryOvulationISO = null;
@@ -369,12 +372,10 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
     const cStart = addDays(baseStart, idx * safeAvgCycle);
     const cNext = addDays(cStart, safeAvgCycle);
 
-    // Giorni di flusso stimato (durata = safeAvgPeriod)
     for (let i = 0; i < safeAvgPeriod; i++) {
       predictedSet.add(toISODate(addDays(cStart, i)));
     }
 
-    // Ovulazione stimata ~14 giorni prima dell'inizio del ciclo successivo
     const ovDate = addDays(cNext, -14);
     const ovISO = toISODate(ovDate);
     ovulationSet.add(ovISO);
@@ -382,13 +383,11 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
       primaryOvulationISO = ovISO;
     }
 
-    // Finestra fertile (da -5 a +1 rispetto all'ovulazione, esclusa l'ovulazione stessa)
     for (let offset = -5; offset <= 1; offset++) {
       if (offset === 0) continue;
       fertileSet.add(toISODate(addDays(ovDate, offset)));
     }
 
-    // Fase luteale (giorni dopo l'ovulazione fino al giorno prima del prossimo flusso)
     for (let d = addDays(ovDate, 2); diffDays(d, cNext) > 0; d = addDays(d, 1)) {
       lutealSet.add(toISODate(d));
     }
@@ -658,7 +657,7 @@ document.getElementById("onboarding-form").addEventListener("submit", (e) => {
     }
   }
 
-  state.myShareCode = generateShortInviteCode();
+  state.myShareCode = generateSyncedCode();
   state.profileCompleted = true;
   saveState();
   onboardingModal.classList.remove("open");
@@ -741,7 +740,7 @@ function renderAll() {
   renderPartnerSection();
 
   if (!state.myShareCode) {
-    state.myShareCode = generateShortInviteCode();
+    state.myShareCode = generateSyncedCode();
     saveState();
   }
   document.getElementById("couple-code-input").value = state.myShareCode;
@@ -846,6 +845,14 @@ function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
     num.className = "day-num";
     num.textContent = String(day);
     btn.appendChild(num);
+
+    // Lineetta discreta sotto il numero per tutte le fasi stimabili
+    if (phaseInfo.code !== "period" && phaseInfo.code !== "none") {
+      const bar = document.createElement("span");
+      bar.className = "phase-bar";
+      bar.setAttribute("aria-hidden", "true");
+      btn.appendChild(bar);
+    }
 
     if (hasLog) {
       const dot = document.createElement("i");
@@ -1057,12 +1064,22 @@ function renderPartnerSection() {
     : 5;
   const pPred = buildPredictionsFromStart(startDate, pAvg, pAvgPeriod);
 
-  const pTodayPhase = getDayPhaseInfo(todayISO, new Set(pDaysList), pPred);
-  badge.textContent = pPred.hasData ? pTodayPhase.label : `Ciclo di ${pName}`;
+  const pPeriodSet = new Set(pDaysList);
+  const pTodayPhase = getDayPhaseInfo(todayISO, pPeriodSet, pPred);
+  const bleedingToday = pPeriodSet.has(todayISO);
+
+  badge.textContent = bleedingToday
+    ? "Flusso attivo oggi"
+    : pPred.hasData
+      ? pTodayPhase.label
+      : `Ciclo di ${pName}`;
 
   if (!pPred.hasData) {
     headline.innerHTML = `Inserisci l'ultimo ciclo di <strong>${pName}</strong>`;
     sub.textContent = "Avrai subito la stima del prossimo ciclo (6+ mesi)";
+  } else if (bleedingToday) {
+    headline.innerHTML = `<strong>${pName}</strong> ha il flusso segnato oggi`;
+    sub.textContent = `Prossimo flusso stimato: ${formatShortDate(pPred.nextStart)} · Previsione 6+ mesi attiva`;
   } else if (pPred.daysUntilNext > 1) {
     headline.innerHTML = `Prossimo ciclo di ${pName} tra <strong>${pPred.daysUntilNext} giorni</strong>`;
     sub.textContent = `Prossimo flusso: ${formatShortDate(pPred.nextStart)} · Previsione 6+ mesi attiva`;
@@ -1077,7 +1094,7 @@ function renderPartnerSection() {
     sub.textContent = `Ultima stima: ${formatShortDate(pPred.nextStart)} · Previsione 6+ mesi attiva`;
   }
 
-  renderCalendarGrid(grid, partnerMonth, pPred, new Set(pDaysList), false);
+  renderCalendarGrid(grid, partnerMonth, pPred, pPeriodSet, false);
 }
 
 // EVENTI CALENDARIO & GIORNO
@@ -1120,8 +1137,8 @@ document.getElementById("toggle-period-btn").addEventListener("click", () => {
   else state.periodDays.push(selectedDateISO);
   state.periodDays = getCleanSortedDays(state.periodDays);
   state.avgCycleLength = getEffectiveAvgCycle();
-  state.myShareCode = generateSyncedCode();
   state.profile.currentlyBleeding = state.periodDays.includes(todayISO);
+  state.myShareCode = generateSyncedCode();
   saveState();
   renderAll();
 });
@@ -1139,8 +1156,8 @@ document.getElementById("daily-form").addEventListener("submit", (e) => {
   state.periodDays = getCleanSortedDays(state.periodDays);
 
   state.avgCycleLength = getEffectiveAvgCycle();
-  state.myShareCode = generateSyncedCode();
   state.profile.currentlyBleeding = state.periodDays.includes(todayISO);
+  state.myShareCode = generateSyncedCode();
   state.dailyLogs[selectedDateISO] = { symptoms, flowLevel, mood, notes };
   saveState();
   renderAll();
@@ -1219,6 +1236,7 @@ document.getElementById("link-partner-btn").addEventListener("click", () => {
       periodDays: cleanDays,
       syncCode: data.syncCode || raw.trim()
     };
+    partnerMonth = new Date(today.getFullYear(), today.getMonth(), 1);
     saveState();
     updateNavigationVisibility();
     renderAll();

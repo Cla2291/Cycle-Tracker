@@ -322,7 +322,7 @@ body {
   color: var(--muted);
 }
 
-/* Calendario fasi mestruali (gerarchia leggera senza cerchi pesanti sulle fasi) */
+/* Calendario pulito con lineetta sotto il numero per ciascuna fase */
 .calendar-header,
 .section-header {
   display: flex;
@@ -391,13 +391,13 @@ body {
 
 .day-cell {
   width: 38px;
-  height: 38px;
+  height: 40px;
   border-radius: var(--radius-md);
   border: none;
   background: transparent;
   color: var(--text);
   font-family: inherit;
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   font-weight: 500;
   cursor: pointer;
   position: relative;
@@ -405,8 +405,9 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 3px;
   padding: 0;
-  transition: background-color 0.14s ease, color 0.14s ease, outline-color 0.14s ease;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .day-cell.empty {
@@ -414,10 +415,48 @@ body {
 }
 
 .day-cell:not(.empty):hover {
-  filter: brightness(0.97);
+  background: var(--surface-subtle);
 }
 
-/* Gerarchia delle fasi: solo il flusso reale ha pieno risalto, le fasi sono tinte pastello morbide */
+.day-num {
+  line-height: 1.1;
+}
+
+/* Lineetta discreta sotto il numero per la fase */
+.phase-bar {
+  width: 16px;
+  height: 2.5px;
+  border-radius: var(--radius-pill);
+  display: block;
+}
+
+.day-cell.is-predicted .phase-bar {
+  background: var(--primary);
+  opacity: 0.65;
+}
+
+.day-cell.is-follicular .phase-bar {
+  background: var(--follicular);
+  opacity: 0.8;
+}
+
+.day-cell.is-fertile .phase-bar {
+  background: var(--fertile);
+  opacity: 0.9;
+}
+
+.day-cell.is-ovulation .phase-bar {
+  background: var(--ovulation);
+  height: 3px;
+  opacity: 1;
+}
+
+.day-cell.is-luteal .phase-bar {
+  background: var(--luteal);
+  opacity: 0.8;
+}
+
+/* Flusso reale: cerchio pieno leggero */
 .day-cell.is-period {
   background: var(--primary);
   color: #ffffff;
@@ -425,63 +464,44 @@ body {
   border-radius: 50%;
 }
 
-.day-cell.is-predicted {
-  background: var(--primary-soft);
-  color: var(--primary);
-  font-weight: 600;
+.day-cell.is-period .phase-bar {
+  display: none;
 }
 
-.day-cell.is-follicular {
-  background: var(--follicular-soft);
-  color: var(--follicular);
-  font-weight: 500;
-}
-
-.day-cell.is-fertile {
-  background: var(--fertile-soft);
-  color: var(--fertile);
-  font-weight: 600;
-}
-
-.day-cell.is-ovulation {
-  background: var(--ovulation-soft);
-  color: var(--ovulation);
-  font-weight: 700;
-}
-
-.day-cell.is-luteal {
-  background: var(--luteal-soft);
-  color: var(--luteal);
-  font-weight: 500;
-}
-
-.day-cell.is-today .day-num {
+.day-cell.is-today:not(.is-period) .day-num {
+  font-weight: 800;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.day-cell.is-selected {
-  outline: 1.5px solid var(--text);
-  outline-offset: 1px;
+.day-cell.is-selected:not(.is-period) {
+  background: var(--surface-subtle);
+  outline: 1.5px solid var(--primary);
+  outline-offset: -1px;
 }
 
 .note-dot {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: currentColor;
-  opacity: 0.75;
+  background: var(--muted);
   position: absolute;
-  bottom: 4px;
+  top: 4px;
+  right: 5px;
 }
 
+.day-cell.is-period .note-dot {
+  background: #ffffff;
+}
+
+/* Legenda con colori ben visibili in tutti i temi (incluso Dark) */
 .calendar-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;
   padding-top: var(--group-gap);
   border-top: 1px solid var(--border);
-  font-size: 0.73rem;
+  font-size: 0.74rem;
   color: var(--muted);
 }
 
@@ -492,20 +512,31 @@ body {
 }
 
 .swatch-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
+  width: 12px;
+  height: 4px;
+  border-radius: var(--radius-pill);
   display: inline-block;
   flex-shrink: 0;
 }
 
-.swatch-dot.period { background: var(--primary); border-radius: 50%; }
-.swatch-dot.predicted { background: var(--primary-soft); color: var(--primary); }
-.swatch-dot.follicular { background: var(--follicular-soft); color: var(--follicular); }
-.swatch-dot.fertile { background: var(--fertile-soft); color: var(--fertile); }
-.swatch-dot.ovulation { background: var(--ovulation-soft); color: var(--ovulation); }
-.swatch-dot.luteal { background: var(--luteal-soft); color: var(--luteal); }
-.swatch-dot.note { background: var(--text); opacity: 0.6; border-radius: 50%; }
+.swatch-dot.period {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.swatch-dot.predicted { background: var(--primary); opacity: 0.7; }
+.swatch-dot.follicular { background: var(--follicular); }
+.swatch-dot.fertile { background: var(--fertile); }
+.swatch-dot.ovulation { background: var(--ovulation); }
+.swatch-dot.luteal { background: var(--luteal); }
+.swatch-dot.note {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
 
 /* Dettaglio giorno & Form */
 .day-detail-header {
