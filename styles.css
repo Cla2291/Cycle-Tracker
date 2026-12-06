@@ -10,6 +10,10 @@
   --primary-soft: #ffe8ee;
   --fertile: #0f9d8a;
   --fertile-soft: #e6f7f5;
+  --ovulation: #0b7285;
+  --luteal: #7950f2;
+  --luteal-soft: #f3f0ff;
+  --saved: #15803d;
   --hero-gradient: linear-gradient(135deg, #ffeef2 0%, #fff8fa 100%);
   --section-gap: 16px;
   --group-gap: 10px;
@@ -31,6 +35,10 @@ html[data-theme="rose"] {
   --primary-soft: #ffe8ee;
   --fertile: #0f9d8a;
   --fertile-soft: #e6f7f5;
+  --ovulation: #0b7285;
+  --luteal: #7950f2;
+  --luteal-soft: #f3f0ff;
+  --saved: #15803d;
   --hero-gradient: linear-gradient(135deg, #ffeef2 0%, #fff8fa 100%);
 }
 
@@ -46,6 +54,10 @@ html[data-theme="lavender"] {
   --primary-soft: #efeafd;
   --fertile: #0d9488;
   --fertile-soft: #e6f7f5;
+  --ovulation: #0369a1;
+  --luteal: #c026d3;
+  --luteal-soft: #fae8ff;
+  --saved: #15803d;
   --hero-gradient: linear-gradient(135deg, #f2edfe 0%, #faf8ff 100%);
 }
 
@@ -61,6 +73,10 @@ html[data-theme="sage"] {
   --primary-soft: #e3f6ea;
   --fertile: #0284c7;
   --fertile-soft: #e6f3fa;
+  --ovulation: #0369a1;
+  --luteal: #7c3aed;
+  --luteal-soft: #f3e8ff;
+  --saved: #166534;
   --hero-gradient: linear-gradient(135deg, #e7f6ed 0%, #f7fbf9 100%);
 }
 
@@ -76,6 +92,10 @@ html[data-theme="ocean"] {
   --primary-soft: #e4efff;
   --fertile: #0d9488;
   --fertile-soft: #e6f7f5;
+  --ovulation: #0f766e;
+  --luteal: #9333ea;
+  --luteal-soft: #f3e8ff;
+  --saved: #15803d;
   --hero-gradient: linear-gradient(135deg, #e7f1fe 0%, #f6faff 100%);
 }
 
@@ -91,6 +111,10 @@ html[data-theme="dark"] {
   --primary-soft: #2a171d;
   --fertile: #2dd4bf;
   --fertile-soft: #132927;
+  --ovulation: #38bdf8;
+  --luteal: #c084fc;
+  --luteal-soft: #241936;
+  --saved: #22c55e;
   --hero-gradient: linear-gradient(135deg, #22161c 0%, #161922 100%);
   --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
@@ -270,7 +294,7 @@ body {
   color: var(--muted);
 }
 
-/* Calendario circolare */
+/* Calendario fasi mestruali */
 .calendar-header,
 .section-header {
   display: flex;
@@ -349,7 +373,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 0;
-  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
 }
 
 .day-cell.empty {
@@ -363,22 +387,31 @@ body {
 .day-cell.is-period {
   background: var(--primary);
   color: #ffffff;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .day-cell.is-predicted {
   background: var(--primary-soft);
   color: var(--primary);
+  border: 1px dashed var(--primary);
+  font-weight: 600;
 }
 
 .day-cell.is-fertile {
   background: var(--fertile-soft);
   color: var(--fertile);
+  font-weight: 600;
 }
 
 .day-cell.is-ovulation {
-  background: var(--fertile);
+  background: var(--ovulation);
   color: #ffffff;
+  font-weight: 700;
+}
+
+.day-cell.is-luteal {
+  background: var(--luteal-soft);
+  color: var(--luteal);
   font-weight: 600;
 }
 
@@ -388,7 +421,7 @@ body {
 }
 
 .day-cell.is-selected {
-  box-shadow: 0 0 0 1.5px var(--text);
+  box-shadow: 0 0 0 2px var(--text);
 }
 
 .note-dot {
@@ -396,7 +429,7 @@ body {
   height: 4px;
   border-radius: 50%;
   background: currentColor;
-  opacity: 0.75;
+  opacity: 0.8;
   position: absolute;
   bottom: 4px;
 }
@@ -418,15 +451,17 @@ body {
 }
 
 .swatch-dot {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   display: inline-block;
 }
 
 .swatch-dot.period { background: var(--primary); }
-.swatch-dot.predicted { background: var(--primary-soft); border: 1px solid var(--primary); }
+.swatch-dot.predicted { background: var(--primary-soft); border: 1px dashed var(--primary); }
 .swatch-dot.fertile { background: var(--fertile-soft); border: 1px solid var(--fertile); }
+.swatch-dot.ovulation { background: var(--ovulation); }
+.swatch-dot.luteal { background: var(--luteal-soft); border: 1px solid var(--luteal); }
 .swatch-dot.note { background: var(--text); opacity: 0.6; }
 
 /* Dettaglio giorno & Form */
@@ -644,7 +679,7 @@ select {
   min-width: 14px;
 }
 
-/* Bottoni */
+/* Bottoni & feedback Salva */
 .btn {
   padding: 9px 15px;
   border-radius: var(--radius-md);
@@ -654,6 +689,11 @@ select {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease, border-color 0.16s ease;
+}
+
+.btn:active {
+  transform: scale(0.97);
 }
 
 .btn-round {
@@ -667,6 +707,12 @@ select {
 
 .btn-primary:hover {
   background: var(--primary-hover);
+}
+
+.btn-primary.is-saved {
+  background: var(--saved);
+  border-color: var(--saved);
+  color: #ffffff;
 }
 
 .btn-outline {

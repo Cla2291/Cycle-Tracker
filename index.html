@@ -181,8 +181,10 @@
 
         <div class="calendar-legend">
           <span class="legend-item"><i class="swatch-dot period"></i>Flusso</span>
-          <span class="legend-item"><i class="swatch-dot predicted"></i>Stimato</span>
+          <span class="legend-item"><i class="swatch-dot predicted"></i>Flusso stimato</span>
           <span class="legend-item"><i class="swatch-dot fertile"></i>Fertile</span>
+          <span class="legend-item"><i class="swatch-dot ovulation"></i>Ovulazione</span>
+          <span class="legend-item"><i class="swatch-dot luteal"></i>Luteale</span>
           <span class="legend-item"><i class="swatch-dot note"></i>Nota</span>
         </div>
       </div>
@@ -190,7 +192,7 @@
       <div class="card" id="selected-day-card">
         <div class="day-detail-header">
           <div>
-            <span class="muted">Giorno selezionato</span>
+            <span class="muted" id="selected-day-phase">Giorno selezionato</span>
             <h3 id="selected-day-title">—</h3>
           </div>
           <button type="button" class="period-pill-btn" id="toggle-period-btn" aria-pressed="false">
@@ -226,7 +228,7 @@
 
           <div class="inline-row">
             <input type="text" id="notes" name="notes" placeholder="Aggiungi una nota per questo giorno...">
-            <button type="submit" class="btn btn-primary">Salva</button>
+            <button type="submit" class="btn btn-primary" id="save-day-btn">Salva</button>
           </div>
         </form>
       </div>
@@ -263,6 +265,13 @@
           <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
         </div>
         <div class="days-grid" id="partner-days-grid"></div>
+        <div class="calendar-legend">
+          <span class="legend-item"><i class="swatch-dot period"></i>Flusso</span>
+          <span class="legend-item"><i class="swatch-dot predicted"></i>Flusso stimato</span>
+          <span class="legend-item"><i class="swatch-dot fertile"></i>Fertile</span>
+          <span class="legend-item"><i class="swatch-dot ovulation"></i>Ovulazione</span>
+          <span class="legend-item"><i class="swatch-dot luteal"></i>Luteale</span>
+        </div>
       </div>
 
       <div class="card" id="partner-history-card">
@@ -287,7 +296,7 @@
           </div>
           <div class="inline-row">
             <input type="number" id="partner-avg-cycle" min="18" max="50" value="28" placeholder="Durata ciclo (gg)">
-            <button type="submit" class="btn btn-primary">Aggiorna stima partner</button>
+            <button type="submit" class="btn btn-primary" id="save-partner-btn">Aggiorna stima partner</button>
           </div>
         </form>
       </div>

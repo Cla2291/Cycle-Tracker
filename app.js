@@ -109,6 +109,17 @@ function saveState() {
   }
 }
 
+function pulseButtonSaved(btn, savedLabel = "✓ Salvato", originalLabel = "Salva") {
+  if (!btn) return;
+  if (btn._savedTimer) clearTimeout(btn._savedTimer);
+  btn.textContent = savedLabel;
+  btn.classList.add("is-saved");
+  btn._savedTimer = setTimeout(() => {
+    btn.textContent = originalLabel;
+    btn.classList.remove("is-saved");
+  }, 1400);
+}
+
 function encodeBase64Utf8(str) {
   const bytes = new TextEncoder().encode(str);
   let bin = "";
@@ -237,47 +248,119 @@ function getCycleStats(cycles, fallbackAvg = 28) {
   return { avgCycle, avgPeriod };
 }
 
-function buildPredictionsFromStart(lastStart, avgCycle, avgPeriod) {
-  if (!lastStart) {
+// Calcola previsioni multi-giorno per il ciclo attivo e successivo (con ovulazione, fertile e luteale)
+function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
+  const safeAvgCycle = Math.min(50, Math.max(18, Number(avgCycle) || 28));
+  const safeAvgPeriod = Math.min(10, Math.max(3, Number(avgPeriod) || 5));
+
+  if (!anchorStart) {
     return {
       hasData: false,
+      currentCycleStart: null,
       nextStart: null,
       daysUntilNext: null,
       cycleDay: null,
       predictedSet: new Set(),
       fertileSet: new Set(),
+      ovulationSet: new Set(),
+      lutealSet: new Set(),
       ovulationISO: null
     };
   }
 
-  let nextStart = addDays(lastStart, avgCycle);
-  while (diffDays(today, nextStart) < -avgPeriod) {
-    nextStart = addDays(nextStart, avgCycle);
+  // Allinea al ciclo corrente più recente rispetto a oggi
+  let currentCycleStart = new Date(
+    anchorStart.getFullYear(),
+    anchorStart.getMonth(),
+    anchorStart.getDate()
+  );
+  while (diffDays(currentCycleStart, today) >= safeAvgCycle) {
+    currentCycleStart = addDays(currentCycleStart, safeAvgCycle);
+  }
+  while (diffDays(today, currentCycleStart) > safeAvgCycle) {
+    currentCycleStart = addDays(currentCycleStart, -safeAvgCycle);
+  }
+
+  let nextStart = addDays(currentCycleStart, safeAvgCycle);
+  while (diffDays(today, nextStart) < 0) {
+    currentCycleStart = nextStart;
+    nextStart = addDays(currentCycleStart, safeAvgCycle);
   }
 
   const daysUntilNext = diffDays(today, nextStart);
-  const cycleDay = Math.max(1, diffDays(lastStart, today) + 1);
+  const cycleDay = Math.max(1, diffDays(currentCycleStart, today) + 1);
 
   const predictedSet = new Set();
-  for (let i = 0; i < avgPeriod; i++) {
-    predictedSet.add(toISODate(addDays(nextStart, i)));
-  }
-
-  const ovulationDate = addDays(nextStart, -14);
   const fertileSet = new Set();
-  for (let offset = -4; offset <= 1; offset++) {
-    fertileSet.add(toISODate(addDays(ovulationDate, offset)));
-  }
+  const ovulationSet = new Set();
+  const lutealSet = new Set();
+
+  // Popola le fasi sia per il ciclo corrente che per quello successivo
+  const cycleStarts = [addDays(currentCycleStart, -safeAvgCycle), currentCycleStart, nextStart];
+  let primaryOvulationISO = null;
+
+  cycleStarts.forEach((cStart, cIdx) => {
+    const cNext = addDays(cStart, safeAvgCycle);
+
+    // Giorni di flusso stimato (durata = safeAvgPeriod)
+    for (let i = 0; i < safeAvgPeriod; i++) {
+      predictedSet.add(toISODate(addDays(cStart, i)));
+    }
+
+    // Ovulazione stimata ~14 giorni prima dell'inizio del ciclo successivo
+    const ovDate = addDays(cNext, -14);
+    const ovISO = toISODate(ovDate);
+    ovulationSet.add(ovISO);
+    if (cIdx === 1 || cIdx === 2) {
+      primaryOvulationISO = ovISO;
+    }
+
+    // Finestra fertile (da -5 a +1 rispetto all'ovulazione, esclusa l'ovulazione stessa)
+    for (let offset = -5; offset <= 1; offset++) {
+      if (offset === 0) continue;
+      fertileSet.add(toISODate(addDays(ovDate, offset)));
+    }
+
+    // Fase luteale (giorni dopo l'ovulazione fino al giorno prima del prossimo flusso)
+    for (let d = addDays(ovDate, 2); diffDays(d, cNext) > 0; d = addDays(d, 1)) {
+      lutealSet.add(toISODate(d));
+    }
+  });
 
   return {
     hasData: true,
+    currentCycleStart,
     nextStart,
     daysUntilNext,
     cycleDay,
     predictedSet,
     fertileSet,
-    ovulationISO: toISODate(ovulationDate)
+    ovulationSet,
+    lutealSet,
+    ovulationISO: primaryOvulationISO
   };
+}
+
+function getDayPhaseInfo(iso, periodSet, pred) {
+  if (periodSet.has(iso)) {
+    return { code: "period", label: "Fase mestruale (flusso)" };
+  }
+  if (!pred || !pred.hasData) {
+    return { code: "none", label: "Nessuna fase stimata" };
+  }
+  if (pred.ovulationSet.has(iso)) {
+    return { code: "ovulation", label: "Ovulazione stimata" };
+  }
+  if (pred.fertileSet.has(iso)) {
+    return { code: "fertile", label: "Finestra fertile" };
+  }
+  if (pred.predictedSet.has(iso)) {
+    return { code: "predicted", label: "Flusso stimato" };
+  }
+  if (pred.lutealSet.has(iso)) {
+    return { code: "luteal", label: "Fase luteale" };
+  }
+  return { code: "follicular", label: "Fase follicolare" };
 }
 
 // TEMA
@@ -579,7 +662,7 @@ function renderAll() {
     new Set(state.periodDays),
     true
   );
-  renderSelectedDayForm();
+  renderSelectedDayForm(pred);
   renderYearlyHistoryGrid({
     titleEl: document.getElementById("cycle-history-title"),
     listEl: document.getElementById("cycle-history-list"),
@@ -619,19 +702,12 @@ function renderMyBanner(pred) {
   if (!pred.hasData) {
     badgeEl.textContent = "Stima iniziale";
     headlineEl.innerHTML = `Segna l'ultimo ciclo o tocca <strong>Giorno di flusso</strong>`;
-    subEl.textContent = "Appena inserisci una data compariranno countdown e previsione ipotetica";
+    subEl.textContent = "Appena inserisci una data compariranno fasi, ovulazione e previsione";
     return;
   }
 
-  if (state.periodDays.includes(todayISO)) {
-    badgeEl.textContent = "Ciclo in corso";
-  } else if (pred.fertileSet.has(todayISO)) {
-    badgeEl.textContent = "Finestra fertile stimata";
-  } else if (pred.daysUntilNext >= 0 && pred.daysUntilNext <= 5) {
-    badgeEl.textContent = "Fase premestruale";
-  } else {
-    badgeEl.textContent = "Ciclo attivo";
-  }
+  const todayPhase = getDayPhaseInfo(todayISO, new Set(state.periodDays), pred);
+  badgeEl.textContent = todayPhase.label;
 
   if (pred.daysUntilNext > 1) {
     headlineEl.innerHTML = `Prossimo ciclo tra <strong>${pred.daysUntilNext} giorni</strong>`;
@@ -643,7 +719,10 @@ function renderMyBanner(pred) {
     headlineEl.innerHTML = `Stima superata da <strong>${Math.abs(pred.daysUntilNext)} giorni</strong>`;
   }
 
-  subEl.textContent = `Previsione ipotetica: ${formatShortDate(pred.nextStart)} · Giorno ${pred.cycleDay}`;
+  const ovText = pred.ovulationISO
+    ? ` · Ovulazione: ${formatShortDate(parseISODate(pred.ovulationISO))}`
+    : "";
+  subEl.textContent = `Prossimo flusso: ${formatShortDate(pred.nextStart)}${ovText} · Giorno ${pred.cycleDay}`;
 }
 
 function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
@@ -666,17 +745,23 @@ function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
     const hasLog = Boolean(
       interactive && log && ((log.symptoms && log.symptoms.length) || (log.notes && log.notes.trim()))
     );
+    const phaseInfo = getDayPhaseInfo(iso, periodSet, pred);
 
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "day-cell";
+    btn.title = `${formatShortDate(new Date(year, month, day))} — ${phaseInfo.label}`;
 
-    if (periodSet.has(iso)) {
+    if (phaseInfo.code === "period") {
       btn.classList.add("is-period");
-    } else if (pred.hasData && iso > todayISO) {
-      if (pred.predictedSet.has(iso)) btn.classList.add("is-predicted");
-      else if (iso === pred.ovulationISO) btn.classList.add("is-ovulation");
-      else if (pred.fertileSet.has(iso)) btn.classList.add("is-fertile");
+    } else if (phaseInfo.code === "ovulation") {
+      btn.classList.add("is-ovulation");
+    } else if (phaseInfo.code === "fertile") {
+      btn.classList.add("is-fertile");
+    } else if (phaseInfo.code === "predicted") {
+      btn.classList.add("is-predicted");
+    } else if (phaseInfo.code === "luteal") {
+      btn.classList.add("is-luteal");
     }
 
     if (iso === todayISO) btn.classList.add("is-today");
@@ -697,7 +782,7 @@ function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
       btn.addEventListener("click", () => {
         selectedDateISO = iso;
         renderCalendarGrid(gridEl, currentMonth, pred, periodSet, true);
-        renderSelectedDayForm();
+        renderSelectedDayForm(pred);
       });
     }
 
@@ -705,13 +790,17 @@ function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
   }
 }
 
-function renderSelectedDayForm() {
+function renderSelectedDayForm(pred) {
   const titleEl = document.getElementById("selected-day-title");
+  const phaseEl = document.getElementById("selected-day-phase");
   const periodBtn = document.getElementById("toggle-period-btn");
   const dateObj = parseISODate(selectedDateISO) || today;
   const formatted = formatItalianDate(dateObj);
   titleEl.textContent = formatted.charAt(0).toUpperCase() + formatted.slice(1);
   periodBtn.setAttribute("aria-pressed", String(state.periodDays.includes(selectedDateISO)));
+
+  const phaseInfo = getDayPhaseInfo(selectedDateISO, new Set(state.periodDays), pred);
+  phaseEl.textContent = `Giorno selezionato · ${phaseInfo.label}`;
 
   const log = state.dailyLogs[selectedDateISO] || {
     symptoms: [],
@@ -855,7 +944,7 @@ function renderPartnerSection() {
 
   const pDaysList = getPartnerDaysSet(p);
   const pCycles = getCyclesFromDays(pDaysList);
-  const pAvg = Number(p.avgCycleLength) || 28;
+  const pAvg = Math.min(50, Math.max(18, Number(p.avgCycleLength) || 28));
 
   renderYearlyHistoryGrid({
     titleEl: document.getElementById("partner-history-title"),
@@ -887,11 +976,13 @@ function renderPartnerSection() {
     ? pCycles[0].start
     : parseISODate(p.lastPeriodISO || (pDaysList.length ? pDaysList[pDaysList.length - 1] : ""));
   const pAvgPeriod = pCycles.length
-    ? Math.max(1, Math.round(pCycles.reduce((a, c) => a + c.flowDuration, 0) / pCycles.length))
+    ? Math.max(3, Math.round(pCycles.reduce((a, c) => a + c.flowDuration, 0) / pCycles.length))
     : 5;
   const pPred = buildPredictionsFromStart(startDate, pAvg, pAvgPeriod);
 
-  badge.textContent = `Ciclo di ${pName}`;
+  const pTodayPhase = getDayPhaseInfo(todayISO, new Set(pDaysList), pPred);
+  badge.textContent = pPred.hasData ? pTodayPhase.label : `Ciclo di ${pName}`;
+
   if (!pPred.hasData) {
     headline.innerHTML = `Inserisci l'ultimo ciclo di <strong>${pName}</strong>`;
     sub.textContent = "Avrai subito la stima del prossimo ciclo";
@@ -964,6 +1055,7 @@ document.getElementById("daily-form").addEventListener("submit", (e) => {
   state.dailyLogs[selectedDateISO] = { symptoms, flowLevel, mood, notes };
   saveState();
   renderAll();
+  pulseButtonSaved(document.getElementById("save-day-btn"), "✓ Salvato", "Salva");
 });
 
 // PARTNER & COPPIA
@@ -987,6 +1079,7 @@ document.getElementById("partner-quick-form").addEventListener("submit", (e) => 
   saveState();
   updateNavigationVisibility();
   renderAll();
+  pulseButtonSaved(document.getElementById("save-partner-btn"), "✓ Aggiornato", "Aggiorna stima partner");
 });
 
 document.getElementById("copy-code-btn").addEventListener("click", async () => {
