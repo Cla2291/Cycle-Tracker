@@ -265,9 +265,21 @@
         <div class="days-grid" id="partner-days-grid"></div>
       </div>
 
+      <div class="card" id="partner-history-card">
+        <div class="history-header">
+          <h3 id="partner-history-title">Storico ciclo per anno</h3>
+          <div class="history-year-controls">
+            <button type="button" class="icon-btn" id="prev-partner-history-year-btn" aria-label="Anno precedente partner">&#8249;</button>
+            <span class="history-year-badge" id="partner-stats-summary">0 gg flusso</span>
+            <button type="button" class="icon-btn" id="next-partner-history-year-btn" aria-label="Anno successivo partner">&#8250;</button>
+          </div>
+        </div>
+        <div class="history-months-grid" id="partner-history-list"></div>
+      </div>
+
       <div class="card">
         <h3>Aggiorna dati ciclo partner</h3>
-        <p class="muted">Puoi aggiornare manualmente l'ultimo ciclo o incollare il codice condiviso dal/dalla partner.</p>
+        <p class="muted">Puoi aggiornare manualmente l'ultimo ciclo o incollare il codice breve condiviso dal/dalla partner.</p>
         <form id="partner-quick-form" class="compact-log-form">
           <div class="inline-row">
             <input type="text" id="partner-edit-name" placeholder="Nome partner">
@@ -303,10 +315,10 @@
 
       <div class="card">
         <h3>Collegamento di coppia</h3>
-        <p class="muted">Funziona tra qualsiasi combinazione di persone e pronomi. Se entrambi avete il ciclo, avrete due schede separate.</p>
+        <p class="muted">Condividi il tuo codice breve (formato CC-NOME-AAAAMMGG-DURATA) così il/la partner vedrà lo stesso ciclo e la stessa previsione.</p>
 
         <div class="field-group">
-          <label for="couple-code-input">Il tuo codice invito / collegamento</label>
+          <label for="couple-code-input">Il tuo codice breve invito</label>
           <div class="inline-row">
             <input type="text" id="couple-code-input" readonly>
             <button type="button" class="btn btn-outline" id="copy-code-btn">Copia codice</button>
@@ -314,15 +326,15 @@
         </div>
 
         <div class="field-group">
-          <label for="connect-partner-code">Collega codice partner (oppure incolla JSON condiviso)</label>
+          <label for="connect-partner-code">Collega codice breve partner</label>
           <div class="inline-row">
-            <input type="text" id="connect-partner-code" placeholder="Incolla codice o JSON del/della partner">
+            <input type="text" id="connect-partner-code" placeholder="Es. CC-GIULIA-20261120-28-H">
             <button type="button" class="btn btn-primary" id="link-partner-btn">Collega</button>
           </div>
         </div>
 
         <div class="button-row">
-          <button type="button" class="btn btn-outline" id="share-partner-snapshot-btn">Copia snapshot ciclo per partner</button>
+          <button type="button" class="btn btn-outline" id="share-partner-snapshot-btn">Copia codice sincronizzato</button>
         </div>
       </div>
 
