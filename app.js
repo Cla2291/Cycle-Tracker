@@ -1,0 +1,1003 @@
+const STORAGE_KEY = "cycle_calendar_v3";
+
+const defaultState = {
+  profileCompleted: false,
+  theme: "rose",
+  profile: {
+    name: "",
+    pronouns: "",
+    age: "",
+    userMode: "has-cycle",
+    currentlyBleeding: false
+  },
+  avgCycleLength: 28,
+  periodDays: [],
+  dailyLogs: {},
+  partner: {
+    linked: false,
+    name: "",
+    hasCycle: false,
+    lastPeriodISO: "",
+    avgCycleLength: 28,
+    periodDays: []
+  }
+};
+
+function toISODate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function parseISODate(iso) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function diffDays(a, b) {
+  const msPerDay = 1000 * 60 * 60 * 24;
+  return Math.round(
+    (Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) -
+      Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) /
+      msPerDay
+  );
+}
+
+function addDays(date, days) {
+  const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  copy.setDate(copy.getDate() + days);
+  return copy;
+}
+
+function formatItalianDate(date) {
+  return date.toLocaleDateString("it-IT", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric"
+  });
+}
+
+function formatShortDate(date) {
+  return date.toLocaleDateString("it-IT", { day: "numeric", month: "short" });
+}
+
+function formatMonthYear(date) {
+  const label = date.toLocaleDateString("it-IT", { month: "long", year: "numeric" });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function cloneDefaultState() {
+  return JSON.parse(JSON.stringify(defaultState));
+}
+
+let state = loadState();
+const today = new Date();
+const todayISO = toISODate(today);
+let currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+let selectedDateISO = todayISO;
+let historyYear = today.getFullYear();
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return cloneDefaultState();
+    const parsed = JSON.parse(raw);
+    const base = cloneDefaultState();
+    return {
+      ...base,
+      ...parsed,
+      profile: { ...base.profile, ...(parsed.profile || {}) },
+      partner: { ...base.partner, ...(parsed.partner || {}) },
+      periodDays: Array.isArray(parsed.periodDays) ? parsed.periodDays : [],
+      dailyLogs: parsed.dailyLogs && typeof parsed.dailyLogs === "object" ? parsed.dailyLogs : {}
+    };
+  } catch {
+    return cloneDefaultState();
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignora errori in contesti con storage limitato
+  }
+}
+
+function encodeBase64Utf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin);
+}
+
+function decodeBase64Utf8(b64) {
+  const bin = atob(b64.replace(/\s+/g, ""));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+function generateCoupleCode() {
+  const payload = {
+    name: state.profile.name || "Partner",
+    hasCycle: state.profile.userMode === "has-cycle",
+    lastPeriodISO: state.periodDays.length ? [...state.periodDays].sort().slice(-1)[0] : "",
+    avgCycleLength: getCycleStats(getCycles()).avgCycle,
+    periodDays: state.periodDays
+  };
+  return encodeBase64Utf8(JSON.stringify(payload));
+}
+
+function decodeCouplePayload(rawText) {
+  const trimmed = (rawText || "").trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("{")) {
+    return JSON.parse(trimmed);
+  }
+  return JSON.parse(decodeBase64Utf8(trimmed));
+}
+
+function getCyclesFromDays(daysArray) {
+  if (!Array.isArray(daysArray) || !daysArray.length) return [];
+  const sorted = [...new Set(daysArray)].filter((d) => Boolean(parseISODate(d))).sort();
+  if (!sorted.length) return [];
+
+  const blocks = [];
+  for (const iso of sorted) {
+    const date = parseISODate(iso);
+    const last = blocks[blocks.length - 1];
+    if (!last) {
+      blocks.push({ start: date, end: date, days: [iso] });
+    } else if (diffDays(last.end, date) <= 2) {
+      last.end = date;
+      last.days.push(iso);
+    } else {
+      blocks.push({ start: date, end: date, days: [iso] });
+    }
+  }
+
+  blocks.reverse();
+
+  return blocks.map((block, idx) => {
+    const flowDuration = diffDays(block.start, block.end) + 1;
+    let cycleLength = null;
+    if (idx < blocks.length - 1) {
+      const len = diffDays(blocks[idx + 1].start, block.start);
+      if (len >= 15 && len <= 60) cycleLength = len;
+    }
+    return { start: block.start, end: block.end, flowDuration, cycleLength };
+  });
+}
+
+function getCycles() {
+  return getCyclesFromDays(state.periodDays);
+}
+
+function getCycleStats(cycles, fallbackAvg = 28) {
+  const lengths = cycles.map((c) => c.cycleLength).filter((n) => typeof n === "number");
+  const avgCycle = lengths.length
+    ? Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length)
+    : fallbackAvg;
+  const avgPeriod = cycles.length
+    ? Math.max(1, Math.round(cycles.reduce((a, c) => a + c.flowDuration, 0) / cycles.length))
+    : 5;
+  return { avgCycle, avgPeriod };
+}
+
+function buildPredictionsFromStart(lastStart, avgCycle, avgPeriod) {
+  if (!lastStart) {
+    return {
+      hasData: false,
+      nextStart: null,
+      daysUntilNext: null,
+      cycleDay: null,
+      predictedSet: new Set(),
+      fertileSet: new Set(),
+      ovulationISO: null
+    };
+  }
+
+  let nextStart = addDays(lastStart, avgCycle);
+  while (diffDays(today, nextStart) < -avgPeriod) {
+    nextStart = addDays(nextStart, avgCycle);
+  }
+
+  const daysUntilNext = diffDays(today, nextStart);
+  const cycleDay = Math.max(1, diffDays(lastStart, today) + 1);
+
+  const predictedSet = new Set();
+  for (let i = 0; i < avgPeriod; i++) {
+    predictedSet.add(toISODate(addDays(nextStart, i)));
+  }
+
+  const ovulationDate = addDays(nextStart, -14);
+  const fertileSet = new Set();
+  for (let offset = -4; offset <= 1; offset++) {
+    fertileSet.add(toISODate(addDays(ovulationDate, offset)));
+  }
+
+  return {
+    hasData: true,
+    nextStart,
+    daysUntilNext,
+    cycleDay,
+    predictedSet,
+    fertileSet,
+    ovulationISO: toISODate(ovulationDate)
+  };
+}
+
+// TEMA
+function applyTheme(themeName) {
+  const validTheme = themeName || "rose";
+  state.theme = validTheme;
+  document.documentElement.setAttribute("data-theme", validTheme);
+  document.querySelectorAll(".theme-swatch").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.themeChoice === validTheme);
+  });
+  saveState();
+}
+
+document.querySelectorAll(".theme-swatch").forEach((btn) => {
+  btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice));
+});
+
+// NAVIGAZIONE & VISIBILITA' SCHEDE
+function switchTab(targetId) {
+  document.querySelectorAll(".nav-item").forEach((b) => {
+    b.classList.toggle("active", b.dataset.target === targetId);
+  });
+  document.querySelectorAll(".tab-panel").forEach((panel) => {
+    panel.classList.toggle("active", panel.id === targetId);
+  });
+}
+
+function updateNavigationVisibility() {
+  const userHasCycle = state.profile.userMode === "has-cycle";
+  const partnerHasCycle = state.partner.linked && state.partner.hasCycle;
+
+  const navMyCycle = document.getElementById("nav-my-cycle");
+  const navPartner = document.getElementById("nav-partner-cycle");
+
+  if (!userHasCycle && partnerHasCycle) {
+    navMyCycle.style.display = "none";
+    navPartner.style.display = "flex";
+    const activeTab = document.querySelector(".tab-panel.active")?.id;
+    if (activeTab === "view-my-cycle") {
+      switchTab("view-partner-cycle");
+    }
+  } else {
+    navMyCycle.style.display = "flex";
+    navPartner.style.display = partnerHasCycle ? "flex" : "none";
+    const activeTab = document.querySelector(".tab-panel.active")?.id;
+    if (activeTab === "view-partner-cycle" && !partnerHasCycle) {
+      switchTab("view-my-cycle");
+    }
+  }
+}
+
+document.querySelectorAll(".nav-item").forEach((navBtn) => {
+  navBtn.addEventListener("click", () => switchTab(navBtn.dataset.target));
+});
+
+// QUESTIONARIO A POPUP STEP-BY-STEP
+const onboardingModal = document.getElementById("onboarding-modal");
+const wizardSteps = [...document.querySelectorAll(".wizard-step")];
+const prevBtn = document.getElementById("wizard-prev-btn");
+const nextBtn = document.getElementById("wizard-next-btn");
+const submitBtn = document.getElementById("wizard-submit-btn");
+
+const stepMeta = [
+  {
+    kicker: "Passo 1 · Profilo",
+    title: "Come ti chiami?",
+    subtitle: "Inserisci il tuo nome e, se vuoi, pronomi ed età.",
+    hint: "Iniziamo dal tuo profilo"
+  },
+  {
+    kicker: "Passo 2 · Modalità",
+    title: "Come vuoi usare l'app?",
+    subtitle: "Puoi seguire il tuo ciclo oppure affiancare un* partner.",
+    hint: "Stai personalizzando l'app"
+  },
+  {
+    kicker: "Passo 3 · Punto di partenza",
+    title: "Ultima data e stato attuale",
+    subtitle: "Serve per creare una prima stima senza importare dati.",
+    hint: "Il tuo profilo è quasi pronto"
+  },
+  {
+    kicker: "Passo 4 · Coppia",
+    title: "Collegamento partner",
+    subtitle: "Puoi collegare un* partner ora o farlo più tardi.",
+    hint: "Il tuo profilo è quasi pronto · Ultimo step"
+  }
+];
+
+let currentWizardStep = 0;
+
+function renderWizardStep() {
+  const total = wizardSteps.length;
+  wizardSteps.forEach((el, idx) => {
+    el.classList.toggle("active", idx === currentWizardStep);
+  });
+
+  const meta = stepMeta[currentWizardStep] || stepMeta[0];
+  document.getElementById("wizard-kicker").textContent = meta.kicker;
+  document.getElementById("onboarding-title").textContent = meta.title;
+  document.getElementById("onboarding-subtitle").textContent = meta.subtitle;
+  document.getElementById("wizard-progress-label").textContent = `Passo ${currentWizardStep + 1} di ${total}`;
+  document.getElementById("wizard-encouragement").textContent = meta.hint;
+
+  const pct = ((currentWizardStep + 1) / total) * 100;
+  document.getElementById("wizard-progress-fill").style.width = `${pct}%`;
+  document.getElementById("wizard-progressbar").setAttribute("aria-valuenow", String(currentWizardStep + 1));
+
+  prevBtn.style.visibility = currentWizardStep === 0 ? "hidden" : "visible";
+  const isLast = currentWizardStep === total - 1;
+  nextBtn.style.display = isLast ? "none" : "inline-flex";
+  submitBtn.style.display = isLast ? "inline-flex" : "none";
+}
+
+function toggleOnboardingCycleFields() {
+  const mode = document.querySelector('input[name="userMode"]:checked')?.value;
+  const hasCycle = mode === "has-cycle";
+  document.getElementById("ob-period-section").style.display = hasCycle ? "flex" : "none";
+  document.getElementById("ob-no-cycle-note").style.display = hasCycle ? "none" : "block";
+  document.getElementById("ob-partner-has-cycle-group").style.display = hasCycle ? "flex" : "none";
+  document.getElementById("ob-partner-only-group").style.display = hasCycle ? "none" : "flex";
+}
+
+function openOnboarding() {
+  currentWizardStep = 0;
+  const mode = state.profile.userMode || "has-cycle";
+
+  document.getElementById("ob-name").value = state.profile.name || "";
+  document.getElementById("ob-pronouns").value = state.profile.pronouns || "";
+  document.getElementById("ob-age").value = state.profile.age || "";
+  document.getElementById("ob-currently-bleeding").checked = state.periodDays.includes(todayISO);
+
+  document.querySelectorAll('input[name="userMode"]').forEach((r) => {
+    r.checked = r.value === mode;
+  });
+
+  const latestPeriod = [...state.periodDays].sort().slice(-1)[0] || "";
+  document.getElementById("ob-last-period").value = latestPeriod;
+
+  if (mode === "has-cycle") {
+    document.getElementById("ob-partner-mode").value = state.partner.linked
+      ? state.partner.hasCycle
+        ? "has-cycle"
+        : "no-cycle"
+      : "none";
+    document.getElementById("ob-partner-name").value = state.partner.name || "";
+  } else {
+    document.getElementById("ob-partner-only-name").value = state.partner.name || "";
+    document.getElementById("ob-partner-only-last-period").value = state.partner.lastPeriodISO || "";
+  }
+
+  toggleOnboardingCycleFields();
+  renderWizardStep();
+  onboardingModal.classList.add("open");
+}
+
+document.querySelectorAll('input[name="userMode"]').forEach((r) => {
+  r.addEventListener("change", toggleOnboardingCycleFields);
+});
+
+nextBtn.addEventListener("click", () => {
+  if (currentWizardStep === 0) {
+    const nameInput = document.getElementById("ob-name");
+    if (!nameInput.value.trim()) {
+      nameInput.reportValidity();
+      return;
+    }
+  }
+  if (currentWizardStep < wizardSteps.length - 1) {
+    currentWizardStep += 1;
+    renderWizardStep();
+  }
+});
+
+prevBtn.addEventListener("click", () => {
+  if (currentWizardStep > 0) {
+    currentWizardStep -= 1;
+    renderWizardStep();
+  }
+});
+
+document.getElementById("onboarding-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const nameInput = document.getElementById("ob-name");
+  const name = nameInput.value.trim();
+  if (!name) {
+    currentWizardStep = 0;
+    renderWizardStep();
+    nameInput.reportValidity();
+    return;
+  }
+
+  const pronouns = document.getElementById("ob-pronouns").value.trim();
+  const age = document.getElementById("ob-age").value.trim();
+  const userMode = document.querySelector('input[name="userMode"]:checked')?.value || "has-cycle";
+  const lastPeriod = document.getElementById("ob-last-period").value;
+  const currentlyBleeding = document.getElementById("ob-currently-bleeding").checked;
+
+  state.profile = { name, pronouns, age, userMode, currentlyBleeding };
+
+  if (userMode === "has-cycle") {
+    if (lastPeriod && parseISODate(lastPeriod) && !state.periodDays.includes(lastPeriod)) {
+      state.periodDays.push(lastPeriod);
+    }
+    if (currentlyBleeding && !state.periodDays.includes(todayISO)) {
+      state.periodDays.push(todayISO);
+    }
+    state.periodDays = [...new Set(state.periodDays)].sort();
+
+    const partnerMode = document.getElementById("ob-partner-mode").value;
+    const partnerName = document.getElementById("ob-partner-name").value.trim();
+    if (partnerMode === "none") {
+      state.partner.linked = false;
+    } else {
+      state.partner.linked = true;
+      state.partner.hasCycle = partnerMode === "has-cycle";
+      if (partnerName) state.partner.name = partnerName;
+    }
+  } else {
+    const pOnlyName = document.getElementById("ob-partner-only-name").value.trim();
+    const pOnlyLast = document.getElementById("ob-partner-only-last-period").value;
+    state.partner.linked = true;
+    state.partner.hasCycle = true;
+    if (pOnlyName) state.partner.name = pOnlyName;
+    if (pOnlyLast && parseISODate(pOnlyLast)) {
+      state.partner.lastPeriodISO = pOnlyLast;
+      const set = new Set(state.partner.periodDays || []);
+      set.add(pOnlyLast);
+      state.partner.periodDays = [...set].sort();
+    }
+  }
+
+  state.profileCompleted = true;
+  saveState();
+  onboardingModal.classList.remove("open");
+  updateNavigationVisibility();
+  renderAll();
+});
+
+document.getElementById("edit-profile-btn").addEventListener("click", openOnboarding);
+
+// MODALE CONFERMA CANCELLAZIONE ACCOUNT
+const deleteAccountModal = document.getElementById("delete-account-modal");
+const cancelDeleteAccountBtn = document.getElementById("cancel-delete-account-btn");
+const confirmDeleteAccountBtn = document.getElementById("confirm-delete-account-btn");
+
+function openDeleteAccountModal() {
+  onboardingModal.classList.remove("open");
+  deleteAccountModal.classList.add("open");
+  cancelDeleteAccountBtn.focus();
+}
+
+function closeDeleteAccountModal() {
+  deleteAccountModal.classList.remove("open");
+}
+
+document.getElementById("reset-data-btn").addEventListener("click", openDeleteAccountModal);
+cancelDeleteAccountBtn.addEventListener("click", closeDeleteAccountModal);
+
+deleteAccountModal.addEventListener("click", (e) => {
+  if (e.target === deleteAccountModal) {
+    closeDeleteAccountModal();
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && deleteAccountModal.classList.contains("open")) {
+    closeDeleteAccountModal();
+  }
+});
+
+confirmDeleteAccountBtn.addEventListener("click", () => {
+  localStorage.removeItem(STORAGE_KEY);
+  state = cloneDefaultState();
+  currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  selectedDateISO = todayISO;
+  historyYear = today.getFullYear();
+  closeDeleteAccountModal();
+  applyTheme("rose");
+  updateNavigationVisibility();
+  renderAll();
+  openOnboarding();
+});
+
+// RENDER COMPLETO
+function renderAll() {
+  renderHeaderAndProfile();
+  const cycles = getCycles();
+  const { avgCycle, avgPeriod } = getCycleStats(cycles, state.avgCycleLength);
+  const lastStart = cycles.length ? cycles[0].start : null;
+  const pred = buildPredictionsFromStart(lastStart, avgCycle, avgPeriod);
+
+  document.getElementById("calendar-month-label").textContent = formatMonthYear(currentMonth);
+  renderMyBanner(pred);
+  renderCalendarGrid(
+    document.getElementById("calendar-days-grid"),
+    currentMonth,
+    pred,
+    new Set(state.periodDays),
+    true
+  );
+  renderSelectedDayForm();
+  renderHistory(cycles, avgCycle, avgPeriod);
+  renderPartnerSection();
+  document.getElementById("couple-code-input").value = generateCoupleCode();
+}
+
+function renderHeaderAndProfile() {
+  const { name, pronouns, age, userMode } = state.profile;
+  document.getElementById("header-title").textContent = name ? `Ciao, ${name}` : "Cycle Calendar";
+  const metaParts = [
+    pronouns,
+    age ? `${age} anni` : "",
+    userMode === "partner-only" ? "Partner" : "Ciclo"
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  document.getElementById("header-subtitle").textContent = metaParts || "Locale e privato";
+
+  document.getElementById("profile-summary-text").textContent = name
+    ? `${name}${pronouns ? ` (${pronouns})` : ""}${age ? `, ${age} anni` : ""} · ${
+        userMode === "partner-only" ? "Modalità partner" : "Tracking ciclo attivo"
+      }`
+    : "Non configurato";
+}
+
+function renderMyBanner(pred) {
+  const badgeEl = document.getElementById("my-phase-badge");
+  const headlineEl = document.getElementById("my-countdown-headline");
+  const subEl = document.getElementById("my-countdown-subtext");
+
+  if (!pred.hasData) {
+    badgeEl.textContent = "Stima iniziale";
+    headlineEl.innerHTML = `Segna l'ultimo ciclo o tocca <strong>Giorno di flusso</strong>`;
+    subEl.textContent = "Appena inserisci una data compariranno countdown e previsione ipotetica";
+    return;
+  }
+
+  if (state.periodDays.includes(todayISO)) {
+    badgeEl.textContent = "Ciclo in corso";
+  } else if (pred.fertileSet.has(todayISO)) {
+    badgeEl.textContent = "Finestra fertile stimata";
+  } else if (pred.daysUntilNext >= 0 && pred.daysUntilNext <= 5) {
+    badgeEl.textContent = "Fase premestruale";
+  } else {
+    badgeEl.textContent = "Ciclo attivo";
+  }
+
+  if (pred.daysUntilNext > 1) {
+    headlineEl.innerHTML = `Prossimo ciclo tra <strong>${pred.daysUntilNext} giorni</strong>`;
+  } else if (pred.daysUntilNext === 1) {
+    headlineEl.innerHTML = `Prossimo ciclo <strong>domani</strong>`;
+  } else if (pred.daysUntilNext === 0) {
+    headlineEl.innerHTML = `Prossimo ciclo stimato <strong>oggi</strong>`;
+  } else {
+    headlineEl.innerHTML = `Stima superata da <strong>${Math.abs(pred.daysUntilNext)} giorni</strong>`;
+  }
+
+  subEl.textContent = `Previsione ipotetica: ${formatShortDate(pred.nextStart)} · Giorno ${pred.cycleDay}`;
+}
+
+function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
+  gridEl.innerHTML = "";
+  const year = monthDate.getFullYear();
+  const month = monthDate.getMonth();
+  const firstDay = new Date(year, month, 1);
+  const lastDay = new Date(year, month + 1, 0);
+  const startWeekday = (firstDay.getDay() + 6) % 7;
+
+  for (let i = 0; i < startWeekday; i++) {
+    const empty = document.createElement("span");
+    empty.className = "day-cell empty";
+    gridEl.appendChild(empty);
+  }
+
+  for (let day = 1; day <= lastDay.getDate(); day++) {
+    const iso = toISODate(new Date(year, month, day));
+    const log = state.dailyLogs[iso];
+    const hasLog = Boolean(
+      interactive && log && ((log.symptoms && log.symptoms.length) || (log.notes && log.notes.trim()))
+    );
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "day-cell";
+
+    if (periodSet.has(iso)) {
+      btn.classList.add("is-period");
+    } else if (pred.hasData && iso > todayISO) {
+      if (pred.predictedSet.has(iso)) btn.classList.add("is-predicted");
+      else if (iso === pred.ovulationISO) btn.classList.add("is-ovulation");
+      else if (pred.fertileSet.has(iso)) btn.classList.add("is-fertile");
+    }
+
+    if (iso === todayISO) btn.classList.add("is-today");
+    if (interactive && iso === selectedDateISO) btn.classList.add("is-selected");
+
+    const num = document.createElement("span");
+    num.className = "day-num";
+    num.textContent = String(day);
+    btn.appendChild(num);
+
+    if (hasLog) {
+      const dot = document.createElement("i");
+      dot.className = "note-dot";
+      btn.appendChild(dot);
+    }
+
+    if (interactive) {
+      btn.addEventListener("click", () => {
+        selectedDateISO = iso;
+        renderCalendarGrid(gridEl, currentMonth, pred, periodSet, true);
+        renderSelectedDayForm();
+      });
+    }
+
+    gridEl.appendChild(btn);
+  }
+}
+
+function renderSelectedDayForm() {
+  const titleEl = document.getElementById("selected-day-title");
+  const periodBtn = document.getElementById("toggle-period-btn");
+  const dateObj = parseISODate(selectedDateISO) || today;
+  const formatted = formatItalianDate(dateObj);
+  titleEl.textContent = formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  periodBtn.setAttribute("aria-pressed", String(state.periodDays.includes(selectedDateISO)));
+
+  const log = state.dailyLogs[selectedDateISO] || {
+    symptoms: [],
+    flowLevel: "",
+    mood: "sereno",
+    notes: ""
+  };
+
+  document.querySelectorAll('input[name="symptoms"]').forEach((cb) => {
+    cb.checked = Array.isArray(log.symptoms) && log.symptoms.includes(cb.value);
+  });
+  document.getElementById("flow-level").value = log.flowLevel || "";
+  document.getElementById("mood").value = log.mood || "sereno";
+  document.getElementById("notes").value = log.notes || "";
+}
+
+// STORICO ANNUALE GENNAIO - DICEMBRE (SOLO VISTA GRAFICA, DATI INTATTI)
+document.getElementById("prev-history-year-btn").addEventListener("click", () => {
+  historyYear -= 1;
+  renderAll();
+});
+
+document.getElementById("next-history-year-btn").addEventListener("click", () => {
+  historyYear += 1;
+  renderAll();
+});
+
+function renderHistory(cycles, avgCycle) {
+  const titleEl = document.getElementById("cycle-history-title");
+  const listEl = document.getElementById("cycle-history-list");
+  const summaryEl = document.getElementById("cycle-stats-summary");
+
+  titleEl.textContent = `Storico ciclo per anno ${historyYear}`;
+
+  const yearPrefix = `${historyYear}-`;
+  const yearPeriodDays = [...new Set(state.periodDays)]
+    .filter((iso) => iso.startsWith(yearPrefix) && Boolean(parseISODate(iso)))
+    .sort();
+
+  const yearCycles = cycles.filter(
+    (c) => c.start.getFullYear() === historyYear || c.end.getFullYear() === historyYear
+  );
+
+  summaryEl.textContent = yearPeriodDays.length
+    ? `${yearPeriodDays.length} ${yearPeriodDays.length === 1 ? "giorno" : "giorni"} · Media ${avgCycle} gg`
+    : `Nessun flusso · Media ${avgCycle} gg`;
+
+  listEl.innerHTML = "";
+
+  for (let m = 0; m < 12; m++) {
+    const monthDays = yearPeriodDays.filter((iso) => {
+      const d = parseISODate(iso);
+      return d && d.getMonth() === m;
+    });
+
+    const monthCycles = yearCycles.filter(
+      (c) => c.start.getMonth() === m || (c.start.getFullYear() < historyYear && m === 0)
+    );
+
+    const monthLabel = new Date(historyYear, m, 1).toLocaleDateString("it-IT", {
+      month: "long"
+    });
+    const capitalizedMonth = monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1);
+
+    const card = document.createElement("div");
+    card.className = `history-month-card${monthDays.length ? " has-activity" : ""}`;
+
+    const top = document.createElement("div");
+    top.className = "history-month-top";
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "history-month-name";
+    nameSpan.textContent = capitalizedMonth;
+
+    const countSpan = document.createElement("span");
+    countSpan.className = "history-month-count";
+    countSpan.textContent = monthDays.length ? `${monthDays.length} gg` : "—";
+
+    top.appendChild(nameSpan);
+    top.appendChild(countSpan);
+
+    const detail = document.createElement("div");
+    detail.className = "history-month-detail";
+
+    if (!monthDays.length) {
+      detail.textContent = "Nessun giorno di flusso registrato";
+    } else {
+      const dayNums = monthDays.map((iso) => parseISODate(iso).getDate());
+      const cycleLenInfo = monthCycles
+        .map((c) => c.cycleLength)
+        .filter((n) => typeof n === "number");
+      const lenText = cycleLenInfo.length ? ` · Ciclo ${cycleLenInfo[0]} gg` : "";
+      detail.textContent = `Giorni ${dayNums.join(", ")}${lenText}`;
+    }
+
+    card.appendChild(top);
+    card.appendChild(detail);
+
+    if (monthDays.length) {
+      const bars = document.createElement("div");
+      bars.className = "history-month-bars";
+      const seg = document.createElement("span");
+      seg.className = "history-flow-seg";
+      seg.style.width = `${Math.min(100, monthDays.length * 14)}%`;
+      bars.appendChild(seg);
+      card.appendChild(bars);
+    }
+
+    listEl.appendChild(card);
+  }
+}
+
+function renderPartnerSection() {
+  const p = state.partner;
+  const pName = p.name || "Partner";
+  document.getElementById("partner-calendar-title").textContent = `Calendario di ${pName}`;
+  document.getElementById("partner-edit-name").value = p.name || "";
+  document.getElementById("partner-last-period").value = p.lastPeriodISO || "";
+  document.getElementById("partner-avg-cycle").value = p.avgCycleLength || 28;
+
+  const badge = document.getElementById("partner-phase-badge");
+  const headline = document.getElementById("partner-countdown-headline");
+  const sub = document.getElementById("partner-countdown-subtext");
+  const grid = document.getElementById("partner-days-grid");
+
+  document.getElementById("partner-month-label").textContent = formatMonthYear(currentMonth);
+
+  if (!p.linked) {
+    badge.textContent = "Non collegato";
+    headline.innerHTML = `Collega un* <strong>partner</strong>`;
+    sub.textContent = "Inserisci il codice o la data ultimo ciclo qui sotto";
+    grid.innerHTML = "";
+    return;
+  }
+
+  if (!p.hasCycle) {
+    badge.textContent = "Partner senza ciclo";
+    headline.innerHTML = `<strong>${pName}</strong> è collegat*`;
+    sub.textContent = "Modalità partner attiva senza calendario mestruale";
+    grid.innerHTML = "";
+    return;
+  }
+
+  const pCycles = getCyclesFromDays(p.periodDays || []);
+  const startDate = pCycles.length ? pCycles[0].start : parseISODate(p.lastPeriodISO);
+  const pAvg = p.avgCycleLength || 28;
+  const pAvgPeriod = pCycles.length
+    ? Math.max(1, Math.round(pCycles.reduce((a, c) => a + c.flowDuration, 0) / pCycles.length))
+    : 5;
+  const pPred = buildPredictionsFromStart(startDate, pAvg, pAvgPeriod);
+
+  badge.textContent = `Ciclo di ${pName}`;
+  if (!pPred.hasData) {
+    headline.innerHTML = `Inserisci l'ultimo ciclo di <strong>${pName}</strong>`;
+    sub.textContent = "Avrai subito la stima del prossimo ciclo";
+  } else if (pPred.daysUntilNext > 1) {
+    headline.innerHTML = `Prossimo ciclo di ${pName} tra <strong>${pPred.daysUntilNext} giorni</strong>`;
+    sub.textContent = `Data prevista: ${formatShortDate(pPred.nextStart)} · Media ${pAvg} giorni`;
+  } else if (pPred.daysUntilNext === 1) {
+    headline.innerHTML = `Prossimo ciclo di ${pName} <strong>domani</strong>`;
+    sub.textContent = `Data prevista: ${formatShortDate(pPred.nextStart)}`;
+  } else if (pPred.daysUntilNext === 0) {
+    headline.innerHTML = `Prossimo ciclo di ${pName} stimato <strong>oggi</strong>`;
+    sub.textContent = `Media ${pAvg} giorni`;
+  } else {
+    headline.innerHTML = `Stima di ${pName} superata da <strong>${Math.abs(pPred.daysUntilNext)} giorni</strong>`;
+    sub.textContent = `Ultima stima: ${formatShortDate(pPred.nextStart)}`;
+  }
+
+  const pDaysSet = new Set(p.periodDays || []);
+  if (p.lastPeriodISO && parseISODate(p.lastPeriodISO)) pDaysSet.add(p.lastPeriodISO);
+  renderCalendarGrid(grid, currentMonth, pPred, pDaysSet, false);
+}
+
+// EVENTI CALENDARIO & GIORNO
+document.getElementById("prev-month-btn").addEventListener("click", () => {
+  currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1);
+  renderAll();
+});
+
+document.getElementById("next-month-btn").addEventListener("click", () => {
+  currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
+  renderAll();
+});
+
+document.getElementById("go-today-btn").addEventListener("click", () => {
+  currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  selectedDateISO = todayISO;
+  renderAll();
+});
+
+document.getElementById("quick-log-btn").addEventListener("click", () => {
+  currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  selectedDateISO = todayISO;
+  renderAll();
+  document.getElementById("selected-day-card").scrollIntoView({ behavior: "smooth" });
+});
+
+document.getElementById("toggle-period-btn").addEventListener("click", () => {
+  const idx = state.periodDays.indexOf(selectedDateISO);
+  if (idx >= 0) state.periodDays.splice(idx, 1);
+  else state.periodDays.push(selectedDateISO);
+  state.periodDays.sort();
+  state.profile.currentlyBleeding = state.periodDays.includes(todayISO);
+  saveState();
+  renderAll();
+});
+
+document.getElementById("daily-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const symptoms = [...document.querySelectorAll('input[name="symptoms"]:checked')].map((c) => c.value);
+  const flowLevel = document.getElementById("flow-level").value;
+  const mood = document.getElementById("mood").value;
+  const notes = document.getElementById("notes").value.trim();
+
+  if (flowLevel && !state.periodDays.includes(selectedDateISO)) {
+    state.periodDays.push(selectedDateISO);
+    state.periodDays.sort();
+  }
+
+  state.profile.currentlyBleeding = state.periodDays.includes(todayISO);
+  state.dailyLogs[selectedDateISO] = { symptoms, flowLevel, mood, notes };
+  saveState();
+  renderAll();
+});
+
+// PARTNER & COPPIA
+document.getElementById("partner-quick-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const pName = document.getElementById("partner-edit-name").value.trim();
+  const lastPeriodISO = document.getElementById("partner-last-period").value;
+  const avgCycleLength = Number(document.getElementById("partner-avg-cycle").value) || 28;
+
+  state.partner.linked = true;
+  state.partner.hasCycle = true;
+  if (pName) state.partner.name = pName;
+  if (lastPeriodISO && parseISODate(lastPeriodISO)) {
+    state.partner.lastPeriodISO = lastPeriodISO;
+    const set = new Set(state.partner.periodDays || []);
+    set.add(lastPeriodISO);
+    state.partner.periodDays = [...set].sort();
+  }
+  state.partner.avgCycleLength = avgCycleLength;
+
+  saveState();
+  updateNavigationVisibility();
+  renderAll();
+});
+
+document.getElementById("copy-code-btn").addEventListener("click", async () => {
+  const code = generateCoupleCode();
+  document.getElementById("couple-code-input").value = code;
+  try {
+    await navigator.clipboard.writeText(code);
+    alert("Codice copiato negli appunti.");
+  } catch {
+    alert("Seleziona e copia il codice nella casella.");
+  }
+});
+
+document.getElementById("share-partner-snapshot-btn").addEventListener("click", async () => {
+  const code = generateCoupleCode();
+  try {
+    await navigator.clipboard.writeText(code);
+    alert("Snapshot copiato: invialo al/alla partner così potrà incollarlo e vedere la tua previsione.");
+  } catch {
+    document.getElementById("connect-partner-code").value = code;
+  }
+});
+
+document.getElementById("link-partner-btn").addEventListener("click", () => {
+  const raw = document.getElementById("connect-partner-code").value;
+  try {
+    const data = decodeCouplePayload(raw);
+    if (!data) return;
+    state.partner = {
+      linked: true,
+      name: data.name || "Partner",
+      hasCycle: Boolean(data.hasCycle),
+      lastPeriodISO: data.lastPeriodISO || "",
+      avgCycleLength: Number(data.avgCycleLength) || 28,
+      periodDays: Array.isArray(data.periodDays) ? data.periodDays : []
+    };
+    saveState();
+    document.getElementById("connect-partner-code").value = "";
+    updateNavigationVisibility();
+    renderAll();
+    if (state.partner.hasCycle) switchTab("view-partner-cycle");
+  } catch {
+    alert("Codice o JSON partner non valido.");
+  }
+});
+
+// EXPORT / IMPORT JSON
+document.getElementById("export-btn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `cycle-tracker-backup-${todayISO}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById("import-file").addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const imported = JSON.parse(String(reader.result));
+      const base = cloneDefaultState();
+      state = {
+        ...base,
+        ...imported,
+        profile: { ...base.profile, ...(imported.profile || {}) },
+        partner: { ...base.partner, ...(imported.partner || {}) },
+        periodDays: Array.isArray(imported.periodDays) ? imported.periodDays : [],
+        dailyLogs:
+          imported.dailyLogs && typeof imported.dailyLogs === "object" ? imported.dailyLogs : {}
+      };
+      saveState();
+      applyTheme(state.theme || "rose");
+      updateNavigationVisibility();
+      renderAll();
+    } catch {
+      alert("File JSON non valido.");
+    } finally {
+      e.target.value = "";
+    }
+  };
+  reader.readAsText(file);
+});
+
+// AVVIO
+applyTheme(state.theme || "rose");
+updateNavigationVisibility();
+renderAll();
+if (!state.profileCompleted) {
+  openOnboarding();
+}

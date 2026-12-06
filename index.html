@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="rose">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#ff4d6d">
+  <title>Cycle Calendar</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <!-- Questionario iniziale a popup step-by-step -->
+  <div class="onboarding-backdrop" id="onboarding-modal" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+    <div class="card onboarding-card">
+      <div class="onboarding-head">
+        <span class="status-pill" id="wizard-kicker">Passo 1 · Profilo</span>
+        <h2 id="onboarding-title">Come ti chiami?</h2>
+        <p class="muted" id="onboarding-subtitle">Inserisci il tuo nome e, se vuoi, pronomi ed età.</p>
+      </div>
+
+      <form id="onboarding-form" class="onboarding-form">
+        <!-- Step 1 -->
+        <div class="wizard-step active" data-step="0">
+          <div class="field-group">
+            <label for="ob-name">Nome</label>
+            <input type="text" id="ob-name" name="name" placeholder="Es. Giulia" required>
+          </div>
+          <div class="inline-row">
+            <div class="field-group">
+              <label for="ob-pronouns">Pronomi</label>
+              <input type="text" id="ob-pronouns" name="pronouns" placeholder="Es. lei/le, lui/lo, loro/loro">
+            </div>
+            <div class="field-group">
+              <label for="ob-age">Età</label>
+              <input type="number" id="ob-age" name="age" min="10" max="99" placeholder="Es. 26">
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2 -->
+        <div class="wizard-step" data-step="1">
+          <div class="field-group">
+            <label>Come vuoi usare l'app?</label>
+            <div class="choice-stack">
+              <label class="choice-option">
+                <input type="radio" name="userMode" value="has-cycle" checked>
+                <span>Ho il ciclo mestruale</span>
+              </label>
+              <label class="choice-option">
+                <input type="radio" name="userMode" value="partner-only">
+                <span>Sono un* partner (non ho il ciclo, seguo il ciclo di un'altra persona)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3 -->
+        <div class="wizard-step" data-step="2">
+          <div class="field-group" id="ob-period-section">
+            <label for="ob-last-period">Quando è iniziato il tuo ultimo ciclo? (opzionale)</label>
+            <input type="date" id="ob-last-period" name="lastPeriod">
+            <label class="inline-check">
+              <input type="checkbox" id="ob-currently-bleeding" name="currentlyBleeding">
+              <span>Ho il ciclo in corso in questo momento</span>
+            </label>
+          </div>
+          <p class="muted" id="ob-no-cycle-note" style="display:none;">
+            Perfetto: nel prossimo passaggio potrai collegare il profilo della persona di cui vuoi seguire il ciclo.
+          </p>
+        </div>
+
+        <!-- Step 4 -->
+        <div class="wizard-step" data-step="3">
+          <div class="field-group" id="ob-partner-has-cycle-group">
+            <label>Vuoi collegarti con un* partner?</label>
+            <div class="inline-row">
+              <select id="ob-partner-mode" name="partnerMode">
+                <option value="none">No, per ora uso solo il mio profilo</option>
+                <option value="has-cycle">Sì, anche il/la partner ha il ciclo</option>
+                <option value="no-cycle">Sì, ma il/la partner non ha il ciclo</option>
+              </select>
+              <input type="text" id="ob-partner-name" name="partnerName" placeholder="Nome partner (opz.)">
+            </div>
+          </div>
+
+          <div class="field-group" id="ob-partner-only-group" style="display:none;">
+            <label>Collega la persona di cui vuoi seguire il ciclo</label>
+            <div class="inline-row">
+              <input type="text" id="ob-partner-only-name" name="partnerOnlyName" placeholder="Nome (opz.)">
+              <input type="date" id="ob-partner-only-last-period" name="partnerOnlyLastPeriod" aria-label="Ultimo ciclo">
+            </div>
+          </div>
+        </div>
+
+        <!-- Barra avanzamento -->
+        <div class="wizard-progress-wrap">
+          <div class="wizard-progress-meta">
+            <span id="wizard-progress-label">Passo 1 di 4</span>
+            <span id="wizard-encouragement">Iniziamo dal tuo profilo</span>
+          </div>
+          <div class="wizard-progress-track" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" id="wizard-progressbar">
+            <div class="wizard-progress-fill" id="wizard-progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="wizard-actions">
+          <button type="button" class="btn btn-outline" id="wizard-prev-btn">Indietro</button>
+          <button type="button" class="btn btn-primary" id="wizard-next-btn">Avanti</button>
+          <button type="submit" class="btn btn-primary" id="wizard-submit-btn" style="display:none;">Completa profilo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modale di conferma cancellazione account -->
+  <div class="confirm-backdrop" id="delete-account-modal" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
+    <div class="card confirm-card">
+      <div class="onboarding-head">
+        <span class="status-pill">Attenzione</span>
+        <h2 id="delete-account-title">Cancellare l'account?</h2>
+        <p class="muted">
+          Verranno eliminati definitivamente il tuo profilo locale, i giorni di flusso, i sintomi, le note e il collegamento partner su questo dispositivo.
+        </p>
+      </div>
+
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-outline" id="cancel-delete-account-btn">Annulla</button>
+        <button type="button" class="btn btn-danger" id="confirm-delete-account-btn">Cancella account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Bar -->
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <h1 id="header-title">Cycle Calendar</h1>
+          <p class="subtitle" id="header-subtitle">Locale e privato</p>
+        </div>
+      </div>
+
+      <div class="theme-picker" role="group" aria-label="Scegli colore tema">
+        <button type="button" class="theme-swatch active" data-theme-choice="rose" title="Rosa" aria-label="Tema Rosa"></button>
+        <button type="button" class="theme-swatch" data-theme-choice="lavender" title="Lavanda" aria-label="Tema Lavanda"></button>
+        <button type="button" class="theme-swatch" data-theme-choice="sage" title="Salvia" aria-label="Tema Verde Salvia"></button>
+        <button type="button" class="theme-swatch" data-theme-choice="ocean" title="Oceano" aria-label="Tema Blu Oceano"></button>
+        <button type="button" class="theme-swatch" data-theme-choice="dark" title="Nero" aria-label="Tema Nero"></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- TAB 1: IL MIO CICLO -->
+    <section class="tab-panel active" id="view-my-cycle" aria-label="Il mio ciclo">
+      <div class="status-banner">
+        <div class="status-info">
+          <span class="status-pill" id="my-phase-badge">In attesa</span>
+          <h2 class="countdown-title" id="my-countdown-headline">Imposta il tuo profilo</h2>
+          <p class="status-sub" id="my-countdown-subtext">Inserisci l'ultimo ciclo per una stima iniziale</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-round" id="quick-log-btn">+ Oggi</button>
+      </div>
+
+      <div class="card">
+        <div class="calendar-header">
+          <button type="button" class="icon-btn" id="prev-month-btn" aria-label="Mese precedente">&#8249;</button>
+          <div class="month-title-wrap">
+            <h3 id="calendar-month-label">Dicembre 2026</h3>
+            <button type="button" class="today-link" id="go-today-btn">Oggi</button>
+          </div>
+          <button type="button" class="icon-btn" id="next-month-btn" aria-label="Mese successivo">&#8250;</button>
+        </div>
+
+        <div class="weekdays-grid" aria-hidden="true">
+          <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
+        </div>
+
+        <div class="days-grid" id="calendar-days-grid"></div>
+
+        <div class="calendar-legend">
+          <span class="legend-item"><i class="swatch-dot period"></i>Flusso</span>
+          <span class="legend-item"><i class="swatch-dot predicted"></i>Stimato</span>
+          <span class="legend-item"><i class="swatch-dot fertile"></i>Fertile</span>
+          <span class="legend-item"><i class="swatch-dot note"></i>Nota</span>
+        </div>
+      </div>
+
+      <div class="card" id="selected-day-card">
+        <div class="day-detail-header">
+          <div>
+            <span class="muted">Giorno selezionato</span>
+            <h3 id="selected-day-title">—</h3>
+          </div>
+          <button type="button" class="period-pill-btn" id="toggle-period-btn" aria-pressed="false">
+            <span aria-hidden="true">&#128167;</span>
+            <span>Giorno di flusso</span>
+          </button>
+        </div>
+
+        <form class="compact-log-form" id="daily-form">
+          <div class="chips-group" aria-label="Sintomi del giorno">
+            <label class="chip"><input type="checkbox" name="symptoms" value="crampi"><span>Crampi</span></label>
+            <label class="chip"><input type="checkbox" name="symptoms" value="mal-di-testa"><span>Mal di testa</span></label>
+            <label class="chip"><input type="checkbox" name="symptoms" value="gonfiore"><span>Gonfiore</span></label>
+            <label class="chip"><input type="checkbox" name="symptoms" value="energia"><span>Alta energia</span></label>
+            <label class="chip"><input type="checkbox" name="symptoms" value="stanchezza"><span>Stanchezza</span></label>
+          </div>
+
+          <div class="inline-row">
+            <select id="flow-level" name="flowLevel" aria-label="Intensità flusso">
+              <option value="">Intensità flusso: Nessuna</option>
+              <option value="lieve">Flusso lieve</option>
+              <option value="medio">Flusso medio</option>
+              <option value="abbondante">Flusso abbondante</option>
+            </select>
+
+            <select id="mood" name="mood" aria-label="Umore">
+              <option value="sereno">Umore: Sereno</option>
+              <option value="energico">Umore: Energico</option>
+              <option value="sensibile">Umore: Sensibile</option>
+              <option value="stanco">Umore: Stanco</option>
+            </select>
+          </div>
+
+          <div class="inline-row">
+            <input type="text" id="notes" name="notes" placeholder="Aggiungi una nota per questo giorno...">
+            <button type="submit" class="btn btn-primary">Salva</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card" id="cycle-history-card">
+        <div class="history-header">
+          <h3 id="cycle-history-title">Storico ciclo per anno</h3>
+          <div class="history-year-controls">
+            <button type="button" class="icon-btn" id="prev-history-year-btn" aria-label="Anno precedente">&#8249;</button>
+            <span class="history-year-badge" id="cycle-stats-summary">0 gg flusso</span>
+            <button type="button" class="icon-btn" id="next-history-year-btn" aria-label="Anno successivo">&#8250;</button>
+          </div>
+        </div>
+        <div class="history-months-grid" id="cycle-history-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CICLO PARTNER -->
+    <section class="tab-panel" id="view-partner-cycle" aria-label="Ciclo del partner">
+      <div class="status-banner">
+        <div class="status-info">
+          <span class="status-pill" id="partner-phase-badge">Partner</span>
+          <h2 class="countdown-title" id="partner-countdown-headline">Nessun partner collegato</h2>
+          <p class="status-sub" id="partner-countdown-subtext">Collega un* partner dalla sezione Profilo &amp; Dati</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-header">
+          <h3 id="partner-calendar-title">Calendario partner</h3>
+          <span class="muted" id="partner-month-label"></span>
+        </div>
+        <div class="weekdays-grid" aria-hidden="true">
+          <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
+        </div>
+        <div class="days-grid" id="partner-days-grid"></div>
+      </div>
+
+      <div class="card">
+        <h3>Aggiorna dati ciclo partner</h3>
+        <p class="muted">Puoi aggiornare manualmente l'ultimo ciclo o incollare il codice condiviso dal/dalla partner.</p>
+        <form id="partner-quick-form" class="compact-log-form">
+          <div class="inline-row">
+            <input type="text" id="partner-edit-name" placeholder="Nome partner">
+            <input type="date" id="partner-last-period" aria-label="Ultimo ciclo partner">
+          </div>
+          <div class="inline-row">
+            <input type="number" id="partner-avg-cycle" min="18" max="50" value="28" placeholder="Durata ciclo (gg)">
+            <button type="submit" class="btn btn-primary">Aggiorna stima partner</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 3: PROFILO, COPPIA & BACKUP -->
+    <section class="tab-panel" id="view-profile" aria-label="Profilo, coppia e dati">
+      <div class="card">
+        <div class="day-detail-header">
+          <div>
+            <h3>Profilo personale</h3>
+            <p class="muted" id="profile-summary-text">Non configurato</p>
+          </div>
+          <button type="button" class="btn btn-outline" id="edit-profile-btn">Modifica profilo</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Gestione account</h3>
+        <p class="muted">Rimuove il profilo locale, il collegamento di coppia, i giorni segnati e le note salvate su questo dispositivo.</p>
+        <div class="button-row">
+          <button type="button" class="btn btn-outline" id="reset-data-btn">Cancella account e dati</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Collegamento di coppia</h3>
+        <p class="muted">Funziona tra qualsiasi combinazione di persone e pronomi. Se entrambi avete il ciclo, avrete due schede separate.</p>
+
+        <div class="field-group">
+          <label for="couple-code-input">Il tuo codice invito / collegamento</label>
+          <div class="inline-row">
+            <input type="text" id="couple-code-input" readonly>
+            <button type="button" class="btn btn-outline" id="copy-code-btn">Copia codice</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="connect-partner-code">Collega codice partner (oppure incolla JSON condiviso)</label>
+          <div class="inline-row">
+            <input type="text" id="connect-partner-code" placeholder="Incolla codice o JSON del/della partner">
+            <button type="button" class="btn btn-primary" id="link-partner-btn">Collega</button>
+          </div>
+        </div>
+
+        <div class="button-row">
+          <button type="button" class="btn btn-outline" id="share-partner-snapshot-btn">Copia snapshot ciclo per partner</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Backup locale</h3>
+        <p class="muted">Salva o ripristina una copia completa dei tuoi dati su file JSON.</p>
+        <div class="button-row">
+          <button type="button" class="btn btn-primary" id="export-btn">Esporta JSON</button>
+          <label class="btn btn-outline" for="import-file">Importa JSON</label>
+          <input type="file" id="import-file" accept="application/json" hidden>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" id="bottom-nav" aria-label="Navigazione principale">
+    <button type="button" class="nav-item active" data-target="view-my-cycle" id="nav-my-cycle">
+      <span class="nav-icon" aria-hidden="true">&#128197;</span>
+      <span>Il mio ciclo</span>
+    </button>
+    <button type="button" class="nav-item" data-target="view-partner-cycle" id="nav-partner-cycle">
+      <span class="nav-icon" aria-hidden="true">&#129309;</span>
+      <span>Partner</span>
+    </button>
+    <button type="button" class="nav-item" data-target="view-profile" id="nav-profile">
+      <span class="nav-icon" aria-hidden="true">&#128100;</span>
+      <span>Profilo</span>
+    </button>
+  </nav>
+
+  <script src="app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

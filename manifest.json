@@ -1,0 +1,9 @@
+{
+  "name": "Cycle Calendar",
+  "short_name": "CycleTracker",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#fff9fa",
+  "theme_color": "#ff4d6d",
+  "description": "App locale e privata per il tracking del ciclo mestruale."
+}
