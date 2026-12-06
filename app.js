@@ -3,6 +3,7 @@ const STORAGE_KEY = "cycle_calendar_v3";
 const defaultState = {
   profileCompleted: false,
   theme: "rose",
+  myShareCode: "",
   profile: {
     name: "",
     pronouns: "",
@@ -19,7 +20,8 @@ const defaultState = {
     hasCycle: false,
     lastPeriodISO: "",
     avgCycleLength: 28,
-    periodDays: []
+    periodDays: [],
+    syncCode: ""
   }
 };
 
@@ -148,8 +150,14 @@ function sanitizeCodeToken(name) {
   return clean || "PARTNER";
 }
 
+function getCleanSortedDays(daysArray) {
+  return [...new Set(Array.isArray(daysArray) ? daysArray : [])]
+    .filter((d) => Boolean(parseISODate(d)))
+    .sort();
+}
+
 function getEffectiveLastPeriodISO() {
-  const sorted = [...new Set(state.periodDays)].filter((d) => Boolean(parseISODate(d))).sort();
+  const sorted = getCleanSortedDays(state.periodDays);
   return sorted.length ? sorted[sorted.length - 1] : "";
 }
 
@@ -158,8 +166,8 @@ function getEffectiveAvgCycle() {
   return getCycleStats(cycles, state.avgCycleLength || 28).avgCycle;
 }
 
-// Codice partner corto e leggibile: CC-NOME-AAAAMMGG-DURATA-H/N
-function generateCoupleCode() {
+// 1) Codice breve invito: CC-NOME-AAAAMMGG-DURATA-H/N
+function generateShortInviteCode() {
   const token = sanitizeCodeToken(state.profile.name);
   const lastISO = getEffectiveLastPeriodISO();
   const compactDate = lastISO ? lastISO.replace(/-/g, "") : "00000000";
@@ -168,11 +176,67 @@ function generateCoupleCode() {
   return `CC-${token}-${compactDate}-${avg}-${flag}`;
 }
 
-function decodeCouplePayload(rawText) {
-  const trimmed = (rawText || "").trim().toUpperCase();
-  if (!trimmed) return null;
+// 2) Codice sincronizzato completo con giorni di flusso: CCS-<base64 compatto>
+function generateSyncedCode() {
+  const cleanDays = getCleanSortedDays(state.periodDays);
+  const lastISO = cleanDays.length ? cleanDays[cleanDays.length - 1] : "";
+  const avg = Math.min(50, Math.max(18, Number(getEffectiveAvgCycle()) || 28));
+  const compactPayload = {
+    n: state.profile.name || "Partner",
+    c: state.profile.userMode === "has-cycle" ? 1 : 0,
+    l: lastISO,
+    a: avg,
+    d: cleanDays.map((iso) => iso.replace(/-/g, ""))
+  };
+  return `CCS-${encodeBase64Utf8(JSON.stringify(compactPayload))}`;
+}
 
-  const shortMatch = /^CC-([A-Z0-9]{1,12})-(\d{8})-(\d{2})-([HN])$/.exec(trimmed);
+function persistMyShareCode(code) {
+  state.myShareCode = code;
+  saveState();
+  const input = document.getElementById("couple-code-input");
+  if (input) input.value = state.myShareCode;
+}
+
+function decodeCouplePayload(rawText) {
+  const trimmedRaw = (rawText || "").trim();
+  if (!trimmedRaw) return null;
+
+  if (trimmedRaw.toUpperCase().startsWith("CCS-")) {
+    const encodedPart = trimmedRaw.slice(4);
+    const obj = JSON.parse(decodeBase64Utf8(encodedPart));
+    const days = Array.isArray(obj.d)
+      ? obj.d
+          .map((s) =>
+            typeof s === "string" && /^\d{8}$/.test(s)
+              ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`
+              : s
+          )
+          .filter((d) => Boolean(parseISODate(d)))
+      : [];
+    const sortedDays = getCleanSortedDays(days);
+    const lastISO =
+      obj.l && parseISODate(obj.l)
+        ? obj.l
+        : sortedDays.length
+          ? sortedDays[sortedDays.length - 1]
+          : "";
+    if (lastISO && !sortedDays.includes(lastISO)) {
+      sortedDays.push(lastISO);
+      sortedDays.sort();
+    }
+    return {
+      name: obj.n || "Partner",
+      hasCycle: Boolean(obj.c),
+      lastPeriodISO: lastISO,
+      avgCycleLength: Math.min(50, Math.max(18, Number(obj.a) || 28)),
+      periodDays: sortedDays,
+      syncCode: trimmedRaw
+    };
+  }
+
+  const upper = trimmedRaw.toUpperCase();
+  const shortMatch = /^CC-([A-Z0-9]{1,12})-(\d{8})-(\d{2})-([HN])$/.exec(upper);
   if (shortMatch) {
     const [, rawName, rawDate, rawAvg, rawFlag] = shortMatch;
     let lastPeriodISO = "";
@@ -190,20 +254,21 @@ function decodeCouplePayload(rawText) {
       hasCycle,
       lastPeriodISO,
       avgCycleLength,
-      periodDays: lastPeriodISO ? [lastPeriodISO] : []
+      periodDays: lastPeriodISO ? [lastPeriodISO] : [],
+      syncCode: upper
     };
   }
 
-  const original = (rawText || "").trim();
-  if (original.startsWith("{")) {
-    return JSON.parse(original);
+  if (trimmedRaw.startsWith("{")) {
+    const parsed = JSON.parse(trimmedRaw);
+    return { ...parsed, syncCode: trimmedRaw };
   }
-  return JSON.parse(decodeBase64Utf8(original));
+  const decodedObj = JSON.parse(decodeBase64Utf8(trimmedRaw));
+  return { ...decodedObj, syncCode: trimmedRaw };
 }
 
 function getCyclesFromDays(daysArray) {
-  if (!Array.isArray(daysArray) || !daysArray.length) return [];
-  const sorted = [...new Set(daysArray)].filter((d) => Boolean(parseISODate(d))).sort();
+  const sorted = getCleanSortedDays(daysArray);
   if (!sorted.length) return [];
 
   const blocks = [];
@@ -248,7 +313,6 @@ function getCycleStats(cycles, fallbackAvg = 28) {
   return { avgCycle, avgPeriod };
 }
 
-// Calcola previsioni multi-giorno per il ciclo attivo e successivo (con ovulazione, fertile e luteale)
 function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
   const safeAvgCycle = Math.min(50, Math.max(18, Number(avgCycle) || 28));
   const safeAvgPeriod = Math.min(10, Math.max(3, Number(avgPeriod) || 5));
@@ -268,7 +332,6 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
     };
   }
 
-  // Allinea al ciclo corrente più recente rispetto a oggi
   let currentCycleStart = new Date(
     anchorStart.getFullYear(),
     anchorStart.getMonth(),
@@ -295,19 +358,16 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
   const ovulationSet = new Set();
   const lutealSet = new Set();
 
-  // Popola le fasi sia per il ciclo corrente che per quello successivo
   const cycleStarts = [addDays(currentCycleStart, -safeAvgCycle), currentCycleStart, nextStart];
   let primaryOvulationISO = null;
 
   cycleStarts.forEach((cStart, cIdx) => {
     const cNext = addDays(cStart, safeAvgCycle);
 
-    // Giorni di flusso stimato (durata = safeAvgPeriod)
     for (let i = 0; i < safeAvgPeriod; i++) {
       predictedSet.add(toISODate(addDays(cStart, i)));
     }
 
-    // Ovulazione stimata ~14 giorni prima dell'inizio del ciclo successivo
     const ovDate = addDays(cNext, -14);
     const ovISO = toISODate(ovDate);
     ovulationSet.add(ovISO);
@@ -315,13 +375,11 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
       primaryOvulationISO = ovISO;
     }
 
-    // Finestra fertile (da -5 a +1 rispetto all'ovulazione, esclusa l'ovulazione stessa)
     for (let offset = -5; offset <= 1; offset++) {
       if (offset === 0) continue;
       fertileSet.add(toISODate(addDays(ovDate, offset)));
     }
 
-    // Fase luteale (giorni dopo l'ovulazione fino al giorno prima del prossimo flusso)
     for (let d = addDays(ovDate, 2); diffDays(d, cNext) > 0; d = addDays(d, 1)) {
       lutealSet.add(toISODate(d));
     }
@@ -568,7 +626,7 @@ document.getElementById("onboarding-form").addEventListener("submit", (e) => {
     if (currentlyBleeding && !state.periodDays.includes(todayISO)) {
       state.periodDays.push(todayISO);
     }
-    state.periodDays = [...new Set(state.periodDays)].sort();
+    state.periodDays = getCleanSortedDays(state.periodDays);
 
     const partnerMode = document.getElementById("ob-partner-mode").value;
     const partnerName = document.getElementById("ob-partner-name").value.trim();
@@ -587,12 +645,11 @@ document.getElementById("onboarding-form").addEventListener("submit", (e) => {
     if (pOnlyName) state.partner.name = pOnlyName;
     if (pOnlyLast && parseISODate(pOnlyLast)) {
       state.partner.lastPeriodISO = pOnlyLast;
-      const set = new Set(state.partner.periodDays || []);
-      set.add(pOnlyLast);
-      state.partner.periodDays = [...set].sort();
+      state.partner.periodDays = getCleanSortedDays([...(state.partner.periodDays || []), pOnlyLast]);
     }
   }
 
+  state.myShareCode = generateShortInviteCode();
   state.profileCompleted = true;
   saveState();
   onboardingModal.classList.remove("open");
@@ -672,7 +729,13 @@ function renderAll() {
     avgCycle
   });
   renderPartnerSection();
-  document.getElementById("couple-code-input").value = generateCoupleCode();
+
+  if (!state.myShareCode) {
+    state.myShareCode = generateShortInviteCode();
+    saveState();
+  }
+  document.getElementById("couple-code-input").value = state.myShareCode;
+  document.getElementById("connect-partner-code").value = state.partner.syncCode || "";
 }
 
 function renderHeaderAndProfile() {
@@ -817,7 +880,7 @@ function renderSelectedDayForm(pred) {
   document.getElementById("notes").value = log.notes || "";
 }
 
-// STORICO ANNUALE GENNAIO - DICEMBRE (SOLO VISTA GRAFICA, DATI INTATTI)
+// STORICO ANNUALE GENNAIO - DICEMBRE
 document.getElementById("prev-history-year-btn").addEventListener("click", () => {
   historyYear -= 1;
   renderAll();
@@ -842,9 +905,7 @@ function renderYearlyHistoryGrid({ titleEl, listEl, summaryEl, daysArray, cycles
   titleEl.textContent = `${prefixLabel} per anno ${historyYear}`;
 
   const yearPrefix = `${historyYear}-`;
-  const yearPeriodDays = [...new Set(daysArray || [])]
-    .filter((iso) => iso.startsWith(yearPrefix) && Boolean(parseISODate(iso)))
-    .sort();
+  const yearPeriodDays = getCleanSortedDays(daysArray).filter((iso) => iso.startsWith(yearPrefix));
 
   const yearCycles = (cycles || []).filter(
     (c) => c.start.getFullYear() === historyYear || c.end.getFullYear() === historyYear
@@ -919,12 +980,13 @@ function renderYearlyHistoryGrid({ titleEl, listEl, summaryEl, daysArray, cycles
   }
 }
 
-function getPartnerDaysSet(partner) {
-  const set = new Set(Array.isArray(partner.periodDays) ? partner.periodDays : []);
-  if (partner.lastPeriodISO && parseISODate(partner.lastPeriodISO)) {
-    set.add(partner.lastPeriodISO);
+function getPartnerDaysList(partner) {
+  const list = getCleanSortedDays(partner.periodDays);
+  if (partner.lastPeriodISO && parseISODate(partner.lastPeriodISO) && !list.includes(partner.lastPeriodISO)) {
+    list.push(partner.lastPeriodISO);
+    list.sort();
   }
-  return [...set].filter((d) => Boolean(parseISODate(d))).sort();
+  return list;
 }
 
 function renderPartnerSection() {
@@ -934,6 +996,9 @@ function renderPartnerSection() {
   document.getElementById("partner-edit-name").value = p.name || "";
   document.getElementById("partner-last-period").value = p.lastPeriodISO || "";
   document.getElementById("partner-avg-cycle").value = p.avgCycleLength || 28;
+  document.getElementById("saved-partner-code-label").textContent = p.syncCode
+    ? `Codice partner salvato: ${p.syncCode}`
+    : "Codice partner salvato: nessuno";
 
   const badge = document.getElementById("partner-phase-badge");
   const headline = document.getElementById("partner-countdown-headline");
@@ -942,7 +1007,7 @@ function renderPartnerSection() {
 
   document.getElementById("partner-month-label").textContent = formatMonthYear(currentMonth);
 
-  const pDaysList = getPartnerDaysSet(p);
+  const pDaysList = getPartnerDaysList(p);
   const pCycles = getCyclesFromDays(pDaysList);
   const pAvg = Math.min(50, Math.max(18, Number(p.avgCycleLength) || 28));
 
@@ -959,7 +1024,7 @@ function renderPartnerSection() {
   if (!p.linked) {
     badge.textContent = "Non collegato";
     headline.innerHTML = `Collega un* <strong>partner</strong>`;
-    sub.textContent = "Inserisci il codice breve o la data ultimo ciclo qui sotto";
+    sub.textContent = "Inserisci il codice del/della partner o la data ultimo ciclo qui sotto";
     grid.innerHTML = "";
     return;
   }
@@ -1031,8 +1096,9 @@ document.getElementById("toggle-period-btn").addEventListener("click", () => {
   const idx = state.periodDays.indexOf(selectedDateISO);
   if (idx >= 0) state.periodDays.splice(idx, 1);
   else state.periodDays.push(selectedDateISO);
-  state.periodDays.sort();
+  state.periodDays = getCleanSortedDays(state.periodDays);
   state.avgCycleLength = getEffectiveAvgCycle();
+  state.myShareCode = generateSyncedCode();
   state.profile.currentlyBleeding = state.periodDays.includes(todayISO);
   saveState();
   renderAll();
@@ -1047,10 +1113,11 @@ document.getElementById("daily-form").addEventListener("submit", (e) => {
 
   if (flowLevel && !state.periodDays.includes(selectedDateISO)) {
     state.periodDays.push(selectedDateISO);
-    state.periodDays.sort();
   }
+  state.periodDays = getCleanSortedDays(state.periodDays);
 
   state.avgCycleLength = getEffectiveAvgCycle();
+  state.myShareCode = generateSyncedCode();
   state.profile.currentlyBleeding = state.periodDays.includes(todayISO);
   state.dailyLogs[selectedDateISO] = { symptoms, flowLevel, mood, notes };
   saveState();
@@ -1070,9 +1137,7 @@ document.getElementById("partner-quick-form").addEventListener("submit", (e) => 
   if (pName) state.partner.name = pName;
   if (lastPeriodISO && parseISODate(lastPeriodISO)) {
     state.partner.lastPeriodISO = lastPeriodISO;
-    const set = new Set(state.partner.periodDays || []);
-    set.add(lastPeriodISO);
-    state.partner.periodDays = [...set].filter((d) => Boolean(parseISODate(d))).sort();
+    state.partner.periodDays = getCleanSortedDays([...(state.partner.periodDays || []), lastPeriodISO]);
   }
   state.partner.avgCycleLength = avgCycleLength;
 
@@ -1082,9 +1147,10 @@ document.getElementById("partner-quick-form").addEventListener("submit", (e) => 
   pulseButtonSaved(document.getElementById("save-partner-btn"), "✓ Aggiornato", "Aggiorna stima partner");
 });
 
+// 1) Copia codice breve invito
 document.getElementById("copy-code-btn").addEventListener("click", async () => {
-  const code = generateCoupleCode();
-  document.getElementById("couple-code-input").value = code;
+  const code = generateShortInviteCode();
+  persistMyShareCode(code);
   try {
     await navigator.clipboard.writeText(code);
     alert(`Codice breve copiato: ${code}`);
@@ -1093,12 +1159,13 @@ document.getElementById("copy-code-btn").addEventListener("click", async () => {
   }
 });
 
+// 2) Copia codice sincronizzato completo (include giorni di flusso)
 document.getElementById("share-partner-snapshot-btn").addEventListener("click", async () => {
-  const code = generateCoupleCode();
-  document.getElementById("couple-code-input").value = code;
+  const code = generateSyncedCode();
+  persistMyShareCode(code);
   try {
     await navigator.clipboard.writeText(code);
-    alert(`Codice sincronizzato copiato (${code}): invialo al/alla partner.`);
+    alert("Codice sincronizzato (con giorni di flusso) copiato: invialo al/alla partner.");
   } catch {
     document.getElementById("connect-partner-code").value = code;
   }
@@ -1109,14 +1176,13 @@ document.getElementById("link-partner-btn").addEventListener("click", () => {
   try {
     const data = decodeCouplePayload(raw);
     if (!data) return;
-    const cleanDays = Array.isArray(data.periodDays)
-      ? [...new Set(data.periodDays)].filter((d) => Boolean(parseISODate(d))).sort()
-      : [];
-    const lastISO = data.lastPeriodISO && parseISODate(data.lastPeriodISO)
-      ? data.lastPeriodISO
-      : cleanDays.length
-        ? cleanDays[cleanDays.length - 1]
-        : "";
+    const cleanDays = getCleanSortedDays(data.periodDays);
+    const lastISO =
+      data.lastPeriodISO && parseISODate(data.lastPeriodISO)
+        ? data.lastPeriodISO
+        : cleanDays.length
+          ? cleanDays[cleanDays.length - 1]
+          : "";
     if (lastISO && !cleanDays.includes(lastISO)) {
       cleanDays.push(lastISO);
       cleanDays.sort();
@@ -1124,19 +1190,19 @@ document.getElementById("link-partner-btn").addEventListener("click", () => {
 
     state.partner = {
       linked: true,
-      name: data.name || "Partner",
+      name: data.name || state.partner.name || "Partner",
       hasCycle: Boolean(data.hasCycle),
       lastPeriodISO: lastISO,
       avgCycleLength: Math.min(50, Math.max(18, Number(data.avgCycleLength) || 28)),
-      periodDays: cleanDays
+      periodDays: cleanDays,
+      syncCode: data.syncCode || raw.trim()
     };
     saveState();
-    document.getElementById("connect-partner-code").value = "";
     updateNavigationVisibility();
     renderAll();
     if (state.partner.hasCycle) switchTab("view-partner-cycle");
   } catch {
-    alert("Codice partner non valido. Controlla il formato es. CC-NOME-AAAAMMGG-28-H.");
+    alert("Codice partner non valido.");
   }
 });
 

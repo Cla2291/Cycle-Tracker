@@ -288,7 +288,7 @@
 
       <div class="card">
         <h3>Aggiorna dati ciclo partner</h3>
-        <p class="muted">Puoi aggiornare manualmente l'ultimo ciclo o incollare il codice breve condiviso dal/dalla partner.</p>
+        <p class="muted">Puoi aggiornare manualmente i dati o incollare il codice sincronizzato aggiornato dal/dalla partner.</p>
         <form id="partner-quick-form" class="compact-log-form">
           <div class="inline-row">
             <input type="text" id="partner-edit-name" placeholder="Nome partner">
@@ -299,6 +299,7 @@
             <button type="submit" class="btn btn-primary" id="save-partner-btn">Aggiorna stima partner</button>
           </div>
         </form>
+        <p class="muted" id="saved-partner-code-label">Codice partner salvato: nessuno</p>
       </div>
     </section>
 
@@ -324,10 +325,10 @@
 
       <div class="card">
         <h3>Collegamento di coppia</h3>
-        <p class="muted">Condividi il tuo codice breve (formato CC-NOME-AAAAMMGG-DURATA) così il/la partner vedrà lo stesso ciclo e la stessa previsione.</p>
+        <p class="muted"><strong>Copia codice</strong> copia il codice breve d'invito; <strong>Copia codice sincronizzato</strong> include anche i giorni di flusso registrati quando aggiorni il calendario.</p>
 
         <div class="field-group">
-          <label for="couple-code-input">Il tuo codice breve invito</label>
+          <label for="couple-code-input">Il tuo codice salvato in memoria</label>
           <div class="inline-row">
             <input type="text" id="couple-code-input" readonly>
             <button type="button" class="btn btn-outline" id="copy-code-btn">Copia codice</button>
@@ -335,9 +336,9 @@
         </div>
 
         <div class="field-group">
-          <label for="connect-partner-code">Collega codice breve partner</label>
+          <label for="connect-partner-code">Codice del/della partner (salvato dopo il collegamento)</label>
           <div class="inline-row">
-            <input type="text" id="connect-partner-code" placeholder="Es. CC-GIULIA-20261120-28-H">
+            <input type="text" id="connect-partner-code" placeholder="Incolla codice breve o CCS-... del/della partner">
             <button type="button" class="btn btn-primary" id="link-partner-btn">Collega</button>
           </div>
         </div>
