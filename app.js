@@ -81,6 +81,7 @@ let state = loadState();
 const today = new Date();
 const todayISO = toISODate(today);
 let currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+let partnerMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 let selectedDateISO = todayISO;
 let historyYear = today.getFullYear();
 
@@ -313,6 +314,7 @@ function getCycleStats(cycles, fallbackAvg = 28) {
   return { avgCycle, avgPeriod };
 }
 
+// Previsione estesa ad almeno 6 mesi (8 cicli futuri + ciclo corrente)
 function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
   const safeAvgCycle = Math.min(50, Math.max(18, Number(avgCycle) || 28));
   const safeAvgPeriod = Math.min(10, Math.max(3, Number(avgPeriod) || 5));
@@ -358,32 +360,39 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
   const ovulationSet = new Set();
   const lutealSet = new Set();
 
-  const cycleStarts = [addDays(currentCycleStart, -safeAvgCycle), currentCycleStart, nextStart];
+  // Include 1 ciclo precedente, il ciclo corrente e 8 cicli futuri (~7-8 mesi di previsione)
+  const cyclesToProject = 10;
+  const baseStart = addDays(currentCycleStart, -safeAvgCycle);
   let primaryOvulationISO = null;
 
-  cycleStarts.forEach((cStart, cIdx) => {
+  for (let idx = 0; idx < cyclesToProject; idx++) {
+    const cStart = addDays(baseStart, idx * safeAvgCycle);
     const cNext = addDays(cStart, safeAvgCycle);
 
+    // Giorni di flusso stimato (durata = safeAvgPeriod)
     for (let i = 0; i < safeAvgPeriod; i++) {
       predictedSet.add(toISODate(addDays(cStart, i)));
     }
 
+    // Ovulazione stimata ~14 giorni prima dell'inizio del ciclo successivo
     const ovDate = addDays(cNext, -14);
     const ovISO = toISODate(ovDate);
     ovulationSet.add(ovISO);
-    if (cIdx === 1 || cIdx === 2) {
+    if (idx === 1 || idx === 2) {
       primaryOvulationISO = ovISO;
     }
 
+    // Finestra fertile (da -5 a +1 rispetto all'ovulazione, esclusa l'ovulazione stessa)
     for (let offset = -5; offset <= 1; offset++) {
       if (offset === 0) continue;
       fertileSet.add(toISODate(addDays(ovDate, offset)));
     }
 
+    // Fase luteale (giorni dopo l'ovulazione fino al giorno prima del prossimo flusso)
     for (let d = addDays(ovDate, 2); diffDays(d, cNext) > 0; d = addDays(d, 1)) {
       lutealSet.add(toISODate(d));
     }
-  });
+  }
 
   return {
     hasData: true,
@@ -401,7 +410,7 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
 
 function getDayPhaseInfo(iso, periodSet, pred) {
   if (periodSet.has(iso)) {
-    return { code: "period", label: "Fase mestruale (flusso)" };
+    return { code: "period", label: "Mestruale (flusso)" };
   }
   if (!pred || !pred.hasData) {
     return { code: "none", label: "Nessuna fase stimata" };
@@ -693,6 +702,7 @@ confirmDeleteAccountBtn.addEventListener("click", () => {
   localStorage.removeItem(STORAGE_KEY);
   state = cloneDefaultState();
   currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  partnerMonth = new Date(today.getFullYear(), today.getMonth(), 1);
   selectedDateISO = todayISO;
   historyYear = today.getFullYear();
   closeDeleteAccountModal();
@@ -765,7 +775,7 @@ function renderMyBanner(pred) {
   if (!pred.hasData) {
     badgeEl.textContent = "Stima iniziale";
     headlineEl.innerHTML = `Segna l'ultimo ciclo o tocca <strong>Giorno di flusso</strong>`;
-    subEl.textContent = "Appena inserisci una data compariranno fasi, ovulazione e previsione";
+    subEl.textContent = "Appena inserisci una data compariranno fasi, ovulazione e previsione (6+ mesi)";
     return;
   }
 
@@ -785,7 +795,7 @@ function renderMyBanner(pred) {
   const ovText = pred.ovulationISO
     ? ` · Ovulazione: ${formatShortDate(parseISODate(pred.ovulationISO))}`
     : "";
-  subEl.textContent = `Prossimo flusso: ${formatShortDate(pred.nextStart)}${ovText} · Giorno ${pred.cycleDay}`;
+  subEl.textContent = `Prossimo flusso: ${formatShortDate(pred.nextStart)}${ovText} · Previsione 6+ mesi attiva`;
 }
 
 function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
@@ -825,6 +835,8 @@ function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
       btn.classList.add("is-predicted");
     } else if (phaseInfo.code === "luteal") {
       btn.classList.add("is-luteal");
+    } else if (phaseInfo.code === "follicular") {
+      btn.classList.add("is-follicular");
     }
 
     if (iso === todayISO) btn.classList.add("is-today");
@@ -1005,7 +1017,7 @@ function renderPartnerSection() {
   const sub = document.getElementById("partner-countdown-subtext");
   const grid = document.getElementById("partner-days-grid");
 
-  document.getElementById("partner-month-label").textContent = formatMonthYear(currentMonth);
+  document.getElementById("partner-month-label").textContent = formatMonthYear(partnerMonth);
 
   const pDaysList = getPartnerDaysList(p);
   const pCycles = getCyclesFromDays(pDaysList);
@@ -1050,22 +1062,22 @@ function renderPartnerSection() {
 
   if (!pPred.hasData) {
     headline.innerHTML = `Inserisci l'ultimo ciclo di <strong>${pName}</strong>`;
-    sub.textContent = "Avrai subito la stima del prossimo ciclo";
+    sub.textContent = "Avrai subito la stima del prossimo ciclo (6+ mesi)";
   } else if (pPred.daysUntilNext > 1) {
     headline.innerHTML = `Prossimo ciclo di ${pName} tra <strong>${pPred.daysUntilNext} giorni</strong>`;
-    sub.textContent = `Data prevista: ${formatShortDate(pPred.nextStart)} · Media ${pAvg} giorni`;
+    sub.textContent = `Prossimo flusso: ${formatShortDate(pPred.nextStart)} · Previsione 6+ mesi attiva`;
   } else if (pPred.daysUntilNext === 1) {
     headline.innerHTML = `Prossimo ciclo di ${pName} <strong>domani</strong>`;
-    sub.textContent = `Data prevista: ${formatShortDate(pPred.nextStart)}`;
+    sub.textContent = `Prossimo flusso: ${formatShortDate(pPred.nextStart)} · Previsione 6+ mesi attiva`;
   } else if (pPred.daysUntilNext === 0) {
     headline.innerHTML = `Prossimo ciclo di ${pName} stimato <strong>oggi</strong>`;
-    sub.textContent = `Media ${pAvg} giorni`;
+    sub.textContent = `Media ${pAvg} giorni · Previsione 6+ mesi attiva`;
   } else {
     headline.innerHTML = `Stima di ${pName} superata da <strong>${Math.abs(pPred.daysUntilNext)} giorni</strong>`;
-    sub.textContent = `Ultima stima: ${formatShortDate(pPred.nextStart)}`;
+    sub.textContent = `Ultima stima: ${formatShortDate(pPred.nextStart)} · Previsione 6+ mesi attiva`;
   }
 
-  renderCalendarGrid(grid, currentMonth, pPred, new Set(pDaysList), false);
+  renderCalendarGrid(grid, partnerMonth, pPred, new Set(pDaysList), false);
 }
 
 // EVENTI CALENDARIO & GIORNO
@@ -1077,6 +1089,16 @@ document.getElementById("prev-month-btn").addEventListener("click", () => {
 document.getElementById("next-month-btn").addEventListener("click", () => {
   currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
   renderAll();
+});
+
+document.getElementById("prev-partner-month-btn").addEventListener("click", () => {
+  partnerMonth = new Date(partnerMonth.getFullYear(), partnerMonth.getMonth() - 1, 1);
+  renderPartnerSection();
+});
+
+document.getElementById("next-partner-month-btn").addEventListener("click", () => {
+  partnerMonth = new Date(partnerMonth.getFullYear(), partnerMonth.getMonth() + 1, 1);
+  renderPartnerSection();
 });
 
 document.getElementById("go-today-btn").addEventListener("click", () => {

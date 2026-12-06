@@ -8,9 +8,12 @@
   --primary: #ff4d6d;
   --primary-hover: #e63958;
   --primary-soft: #ffe8ee;
+  --follicular: #5c7cfa;
+  --follicular-soft: #edf2ff;
   --fertile: #0f9d8a;
   --fertile-soft: #e6f7f5;
   --ovulation: #0b7285;
+  --ovulation-soft: #d5f3f7;
   --luteal: #7950f2;
   --luteal-soft: #f3f0ff;
   --saved: #15803d;
@@ -33,9 +36,12 @@ html[data-theme="rose"] {
   --primary: #ff4d6d;
   --primary-hover: #e63958;
   --primary-soft: #ffe8ee;
+  --follicular: #5c7cfa;
+  --follicular-soft: #edf2ff;
   --fertile: #0f9d8a;
   --fertile-soft: #e6f7f5;
   --ovulation: #0b7285;
+  --ovulation-soft: #d5f3f7;
   --luteal: #7950f2;
   --luteal-soft: #f3f0ff;
   --saved: #15803d;
@@ -52,10 +58,13 @@ html[data-theme="lavender"] {
   --primary: #7c3aed;
   --primary-hover: #6d28d9;
   --primary-soft: #efeafd;
+  --follicular: #4f46e5;
+  --follicular-soft: #eef2ff;
   --fertile: #0d9488;
   --fertile-soft: #e6f7f5;
   --ovulation: #0369a1;
-  --luteal: #c026d3;
+  --ovulation-soft: #e0f2fe;
+  --luteal: #a21caf;
   --luteal-soft: #fae8ff;
   --saved: #15803d;
   --hero-gradient: linear-gradient(135deg, #f2edfe 0%, #faf8ff 100%);
@@ -71,9 +80,12 @@ html[data-theme="sage"] {
   --primary: #16a34a;
   --primary-hover: #15803d;
   --primary-soft: #e3f6ea;
-  --fertile: #0284c7;
-  --fertile-soft: #e6f3fa;
+  --follicular: #2563eb;
+  --follicular-soft: #eff6ff;
+  --fertile: #0d9488;
+  --fertile-soft: #e6f7f5;
   --ovulation: #0369a1;
+  --ovulation-soft: #e0f2fe;
   --luteal: #7c3aed;
   --luteal-soft: #f3e8ff;
   --saved: #166534;
@@ -90,9 +102,12 @@ html[data-theme="ocean"] {
   --primary: #2563eb;
   --primary-hover: #1d4ed8;
   --primary-soft: #e4efff;
+  --follicular: #4f46e5;
+  --follicular-soft: #eef2ff;
   --fertile: #0d9488;
   --fertile-soft: #e6f7f5;
   --ovulation: #0f766e;
+  --ovulation-soft: #ccfbf1;
   --luteal: #9333ea;
   --luteal-soft: #f3e8ff;
   --saved: #15803d;
@@ -109,9 +124,12 @@ html[data-theme="dark"] {
   --primary: #fb7185;
   --primary-hover: #f43f5e;
   --primary-soft: #2a171d;
+  --follicular: #818cf8;
+  --follicular-soft: #1b1f36;
   --fertile: #2dd4bf;
   --fertile-soft: #132927;
   --ovulation: #38bdf8;
+  --ovulation-soft: #132736;
   --luteal: #c084fc;
   --luteal-soft: #241936;
   --saved: #22c55e;
@@ -130,6 +148,7 @@ body {
   color: var(--text);
   line-height: 1.45;
   padding-bottom: 84px;
+  overflow-x: hidden;
 }
 
 .container {
@@ -160,6 +179,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .brand-dot {
@@ -167,6 +187,7 @@ body {
   height: 10px;
   border-radius: 50%;
   background: var(--primary);
+  flex-shrink: 0;
 }
 
 .app-header h1 {
@@ -188,6 +209,7 @@ body {
   background: var(--surface-subtle);
   padding: 5px 8px;
   border-radius: var(--radius-pill);
+  flex-shrink: 0;
 }
 
 .theme-swatch {
@@ -220,6 +242,7 @@ body {
   display: none;
   flex-direction: column;
   gap: var(--section-gap);
+  min-width: 0;
 }
 
 .tab-panel.active {
@@ -235,6 +258,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--group-gap);
+  min-width: 0;
 }
 
 .card h3 {
@@ -246,6 +270,7 @@ body {
   color: var(--muted);
   font-size: 0.84rem;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Banner */
@@ -259,12 +284,15 @@ body {
   justify-content: space-between;
   gap: var(--group-gap);
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .status-info {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  flex: 1;
 }
 
 .status-pill {
@@ -294,12 +322,14 @@ body {
   color: var(--muted);
 }
 
-/* Calendario fasi mestruali */
+/* Calendario fasi mestruali (gerarchia leggera senza cerchi pesanti sulle fasi) */
 .calendar-header,
 .section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
 
 .month-title-wrap {
@@ -308,6 +338,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 2px;
+  min-width: 0;
 }
 
 .month-title-wrap h3 {
@@ -337,17 +368,19 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .weekdays-grid,
 .days-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   row-gap: 6px;
   column-gap: 4px;
   justify-items: center;
   align-items: center;
   text-align: center;
+  width: 100%;
 }
 
 .weekdays-grid {
@@ -359,12 +392,12 @@ body {
 .day-cell {
   width: 38px;
   height: 38px;
-  border-radius: 50%;
+  border-radius: var(--radius-md);
   border: none;
   background: transparent;
   color: var(--text);
   font-family: inherit;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 500;
   cursor: pointer;
   position: relative;
@@ -373,7 +406,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 0;
-  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, outline-color 0.14s ease;
 }
 
 .day-cell.empty {
@@ -381,20 +414,27 @@ body {
 }
 
 .day-cell:not(.empty):hover {
-  background: var(--surface-subtle);
+  filter: brightness(0.97);
 }
 
+/* Gerarchia delle fasi: solo il flusso reale ha pieno risalto, le fasi sono tinte pastello morbide */
 .day-cell.is-period {
   background: var(--primary);
   color: #ffffff;
   font-weight: 700;
+  border-radius: 50%;
 }
 
 .day-cell.is-predicted {
   background: var(--primary-soft);
   color: var(--primary);
-  border: 1px dashed var(--primary);
   font-weight: 600;
+}
+
+.day-cell.is-follicular {
+  background: var(--follicular-soft);
+  color: var(--follicular);
+  font-weight: 500;
 }
 
 .day-cell.is-fertile {
@@ -404,15 +444,15 @@ body {
 }
 
 .day-cell.is-ovulation {
-  background: var(--ovulation);
-  color: #ffffff;
+  background: var(--ovulation-soft);
+  color: var(--ovulation);
   font-weight: 700;
 }
 
 .day-cell.is-luteal {
   background: var(--luteal-soft);
   color: var(--luteal);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .day-cell.is-today .day-num {
@@ -421,7 +461,8 @@ body {
 }
 
 .day-cell.is-selected {
-  box-shadow: 0 0 0 2px var(--text);
+  outline: 1.5px solid var(--text);
+  outline-offset: 1px;
 }
 
 .note-dot {
@@ -429,7 +470,7 @@ body {
   height: 4px;
   border-radius: 50%;
   background: currentColor;
-  opacity: 0.8;
+  opacity: 0.75;
   position: absolute;
   bottom: 4px;
 }
@@ -437,10 +478,10 @@ body {
 .calendar-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--group-gap);
+  gap: 8px 12px;
   padding-top: var(--group-gap);
   border-top: 1px solid var(--border);
-  font-size: 0.74rem;
+  font-size: 0.73rem;
   color: var(--muted);
 }
 
@@ -453,16 +494,18 @@ body {
 .swatch-dot {
   width: 9px;
   height: 9px;
-  border-radius: 50%;
+  border-radius: 3px;
   display: inline-block;
+  flex-shrink: 0;
 }
 
-.swatch-dot.period { background: var(--primary); }
-.swatch-dot.predicted { background: var(--primary-soft); border: 1px dashed var(--primary); }
-.swatch-dot.fertile { background: var(--fertile-soft); border: 1px solid var(--fertile); }
-.swatch-dot.ovulation { background: var(--ovulation); }
-.swatch-dot.luteal { background: var(--luteal-soft); border: 1px solid var(--luteal); }
-.swatch-dot.note { background: var(--text); opacity: 0.6; }
+.swatch-dot.period { background: var(--primary); border-radius: 50%; }
+.swatch-dot.predicted { background: var(--primary-soft); color: var(--primary); }
+.swatch-dot.follicular { background: var(--follicular-soft); color: var(--follicular); }
+.swatch-dot.fertile { background: var(--fertile-soft); color: var(--fertile); }
+.swatch-dot.ovulation { background: var(--ovulation-soft); color: var(--ovulation); }
+.swatch-dot.luteal { background: var(--luteal-soft); color: var(--luteal); }
+.swatch-dot.note { background: var(--text); opacity: 0.6; border-radius: 50%; }
 
 /* Dettaglio giorno & Form */
 .day-detail-header {
@@ -471,6 +514,12 @@ body {
   justify-content: space-between;
   gap: var(--group-gap);
   flex-wrap: wrap;
+  min-width: 0;
+}
+
+.day-detail-header > div {
+  min-width: 0;
+  flex: 1;
 }
 
 .day-detail-header h3 {
@@ -504,6 +553,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--group-gap);
+  min-width: 0;
 }
 
 .field-group {
@@ -511,6 +561,7 @@ body {
   flex-direction: column;
   gap: 5px;
   flex: 1;
+  min-width: 0;
 }
 
 .field-group label {
@@ -553,6 +604,7 @@ body {
 .inline-row {
   display: flex;
   gap: 8px;
+  min-width: 0;
 }
 
 input[type="text"],
@@ -561,6 +613,7 @@ input[type="date"],
 select {
   flex: 1;
   min-width: 0;
+  width: 100%;
   padding: 9px 11px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -592,12 +645,14 @@ select {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .history-year-controls {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .history-year-badge {
@@ -607,12 +662,15 @@ select {
   background: var(--primary-soft);
   padding: 4px 10px;
   border-radius: var(--radius-pill);
+  white-space: nowrap;
 }
 
 .history-months-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 
 .history-month-card {
@@ -624,6 +682,7 @@ select {
   border-radius: var(--radius-md);
   background: var(--bg);
   border: 1px solid var(--border);
+  min-width: 0;
 }
 
 .history-month-card.has-activity {
@@ -636,12 +695,16 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
 }
 
 .history-month-name {
   font-size: 0.84rem;
   font-weight: 700;
   color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .history-month-count {
@@ -652,6 +715,7 @@ select {
   background: var(--surface);
   color: var(--muted);
   border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .history-month-card.has-activity .history-month-count {
@@ -663,6 +727,7 @@ select {
   font-size: 0.76rem;
   color: var(--muted);
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .history-month-bars {
