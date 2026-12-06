@@ -331,7 +331,6 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
       daysUntilNext: null,
       cycleDay: null,
       predictedSet: new Set(),
-      fertileSet: new Set(),
       ovulationSet: new Set(),
       lutealSet: new Set(),
       ovulationISO: null
@@ -360,7 +359,6 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
   const cycleDay = Math.max(1, diffDays(currentCycleStart, today) + 1);
 
   const predictedSet = new Set();
-  const fertileSet = new Set();
   const ovulationSet = new Set();
   const lutealSet = new Set();
 
@@ -383,12 +381,7 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
       primaryOvulationISO = ovISO;
     }
 
-    for (let offset = -5; offset <= 1; offset++) {
-      if (offset === 0) continue;
-      fertileSet.add(toISODate(addDays(ovDate, offset)));
-    }
-
-    for (let d = addDays(ovDate, 2); diffDays(d, cNext) > 0; d = addDays(d, 1)) {
+    for (let d = addDays(ovDate, 1); diffDays(d, cNext) > 0; d = addDays(d, 1)) {
       lutealSet.add(toISODate(d));
     }
   }
@@ -400,7 +393,6 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
     daysUntilNext,
     cycleDay,
     predictedSet,
-    fertileSet,
     ovulationSet,
     lutealSet,
     ovulationISO: primaryOvulationISO
@@ -416,9 +408,6 @@ function getDayPhaseInfo(iso, periodSet, pred) {
   }
   if (pred.ovulationSet.has(iso)) {
     return { code: "ovulation", label: "Ovulazione stimata" };
-  }
-  if (pred.fertileSet.has(iso)) {
-    return { code: "fertile", label: "Finestra fertile" };
   }
   if (pred.predictedSet.has(iso)) {
     return { code: "predicted", label: "Flusso stimato" };
@@ -828,8 +817,6 @@ function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
       btn.classList.add("is-period");
     } else if (phaseInfo.code === "ovulation") {
       btn.classList.add("is-ovulation");
-    } else if (phaseInfo.code === "fertile") {
-      btn.classList.add("is-fertile");
     } else if (phaseInfo.code === "predicted") {
       btn.classList.add("is-predicted");
     } else if (phaseInfo.code === "luteal") {
@@ -846,8 +833,8 @@ function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
     num.textContent = String(day);
     btn.appendChild(num);
 
-    // Lineetta discreta sotto il numero per tutte le fasi stimabili
-    if (phaseInfo.code !== "period" && phaseInfo.code !== "none") {
+    // Lineetta sotto il numero solo per follicolare e luteale
+    if (phaseInfo.code === "follicular" || phaseInfo.code === "luteal") {
       const bar = document.createElement("span");
       bar.className = "phase-bar";
       bar.setAttribute("aria-hidden", "true");

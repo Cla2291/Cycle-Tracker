@@ -9,13 +9,9 @@
   --primary-hover: #e63958;
   --primary-soft: #ffe8ee;
   --follicular: #5c7cfa;
-  --follicular-soft: #edf2ff;
-  --fertile: #0f9d8a;
-  --fertile-soft: #e6f7f5;
   --ovulation: #0b7285;
   --ovulation-soft: #d5f3f7;
   --luteal: #7950f2;
-  --luteal-soft: #f3f0ff;
   --saved: #15803d;
   --hero-gradient: linear-gradient(135deg, #ffeef2 0%, #fff8fa 100%);
   --section-gap: 16px;
@@ -37,13 +33,9 @@ html[data-theme="rose"] {
   --primary-hover: #e63958;
   --primary-soft: #ffe8ee;
   --follicular: #5c7cfa;
-  --follicular-soft: #edf2ff;
-  --fertile: #0f9d8a;
-  --fertile-soft: #e6f7f5;
   --ovulation: #0b7285;
   --ovulation-soft: #d5f3f7;
   --luteal: #7950f2;
-  --luteal-soft: #f3f0ff;
   --saved: #15803d;
   --hero-gradient: linear-gradient(135deg, #ffeef2 0%, #fff8fa 100%);
 }
@@ -59,13 +51,9 @@ html[data-theme="lavender"] {
   --primary-hover: #6d28d9;
   --primary-soft: #efeafd;
   --follicular: #4f46e5;
-  --follicular-soft: #eef2ff;
-  --fertile: #0d9488;
-  --fertile-soft: #e6f7f5;
   --ovulation: #0369a1;
   --ovulation-soft: #e0f2fe;
   --luteal: #a21caf;
-  --luteal-soft: #fae8ff;
   --saved: #15803d;
   --hero-gradient: linear-gradient(135deg, #f2edfe 0%, #faf8ff 100%);
 }
@@ -81,13 +69,9 @@ html[data-theme="sage"] {
   --primary-hover: #15803d;
   --primary-soft: #e3f6ea;
   --follicular: #2563eb;
-  --follicular-soft: #eff6ff;
-  --fertile: #0d9488;
-  --fertile-soft: #e6f7f5;
   --ovulation: #0369a1;
   --ovulation-soft: #e0f2fe;
   --luteal: #7c3aed;
-  --luteal-soft: #f3e8ff;
   --saved: #166534;
   --hero-gradient: linear-gradient(135deg, #e7f6ed 0%, #f7fbf9 100%);
 }
@@ -103,13 +87,9 @@ html[data-theme="ocean"] {
   --primary-hover: #1d4ed8;
   --primary-soft: #e4efff;
   --follicular: #4f46e5;
-  --follicular-soft: #eef2ff;
-  --fertile: #0d9488;
-  --fertile-soft: #e6f7f5;
   --ovulation: #0f766e;
   --ovulation-soft: #ccfbf1;
   --luteal: #9333ea;
-  --luteal-soft: #f3e8ff;
   --saved: #15803d;
   --hero-gradient: linear-gradient(135deg, #e7f1fe 0%, #f6faff 100%);
 }
@@ -125,13 +105,9 @@ html[data-theme="dark"] {
   --primary-hover: #f43f5e;
   --primary-soft: #2a171d;
   --follicular: #818cf8;
-  --follicular-soft: #1b1f36;
-  --fertile: #2dd4bf;
-  --fertile-soft: #132927;
   --ovulation: #38bdf8;
   --ovulation-soft: #132736;
   --luteal: #c084fc;
-  --luteal-soft: #241936;
   --saved: #22c55e;
   --hero-gradient: linear-gradient(135deg, #22161c 0%, #161922 100%);
   --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
@@ -322,7 +298,7 @@ body {
   color: var(--muted);
 }
 
-/* Calendario pulito con lineetta sotto il numero per ciascuna fase */
+/* Calendario */
 .calendar-header,
 .section-header {
   display: flex;
@@ -391,7 +367,7 @@ body {
 
 .day-cell {
   width: 38px;
-  height: 40px;
+  height: 38px;
   border-radius: var(--radius-md);
   border: none;
   background: transparent;
@@ -422,41 +398,7 @@ body {
   line-height: 1.1;
 }
 
-/* Lineetta discreta sotto il numero per la fase */
-.phase-bar {
-  width: 16px;
-  height: 2.5px;
-  border-radius: var(--radius-pill);
-  display: block;
-}
-
-.day-cell.is-predicted .phase-bar {
-  background: var(--primary);
-  opacity: 0.65;
-}
-
-.day-cell.is-follicular .phase-bar {
-  background: var(--follicular);
-  opacity: 0.8;
-}
-
-.day-cell.is-fertile .phase-bar {
-  background: var(--fertile);
-  opacity: 0.9;
-}
-
-.day-cell.is-ovulation .phase-bar {
-  background: var(--ovulation);
-  height: 3px;
-  opacity: 1;
-}
-
-.day-cell.is-luteal .phase-bar {
-  background: var(--luteal);
-  opacity: 0.8;
-}
-
-/* Flusso reale: cerchio pieno leggero */
+/* Flusso reale: cerchio pieno */
 .day-cell.is-period {
   background: var(--primary);
   color: #ffffff;
@@ -464,18 +406,47 @@ body {
   border-radius: 50%;
 }
 
-.day-cell.is-period .phase-bar {
-  display: none;
+/* Flusso stimato: stile morbido come prima della linea */
+.day-cell.is-predicted {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+  border-radius: 50%;
 }
 
-.day-cell.is-today:not(.is-period) .day-num {
+/* Ovulazione: stile come prima della linea */
+.day-cell.is-ovulation {
+  background: var(--ovulation-soft);
+  color: var(--ovulation);
+  font-weight: 700;
+  border-radius: 50%;
+}
+
+/* Follicolare e Luteale: lineetta sottile sotto il numero */
+.phase-bar {
+  width: 16px;
+  height: 2.5px;
+  border-radius: var(--radius-pill);
+  display: block;
+}
+
+.day-cell.is-follicular .phase-bar {
+  background: var(--follicular);
+  opacity: 0.85;
+}
+
+.day-cell.is-luteal .phase-bar {
+  background: var(--luteal);
+  opacity: 0.85;
+}
+
+.day-cell.is-today:not(.is-period):not(.is-predicted):not(.is-ovulation) .day-num {
   font-weight: 800;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .day-cell.is-selected:not(.is-period) {
-  background: var(--surface-subtle);
   outline: 1.5px solid var(--primary);
   outline-offset: -1px;
 }
@@ -526,11 +497,25 @@ body {
   background: var(--primary);
 }
 
-.swatch-dot.predicted { background: var(--primary); opacity: 0.7; }
+.swatch-dot.predicted {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  border: 1.5px solid var(--primary);
+}
+
+.swatch-dot.ovulation {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ovulation-soft);
+  border: 1.5px solid var(--ovulation);
+}
+
 .swatch-dot.follicular { background: var(--follicular); }
-.swatch-dot.fertile { background: var(--fertile); }
-.swatch-dot.ovulation { background: var(--ovulation); }
 .swatch-dot.luteal { background: var(--luteal); }
+
 .swatch-dot.note {
   width: 6px;
   height: 6px;
