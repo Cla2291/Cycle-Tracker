@@ -1,4 +1,5 @@
 const SUPABASE_URL = "https://bwlgnqzyceqynabzcjsz.supabase.co/rest/v1/";
+// Usa SOLO la chiave pubblica (anon / publishable). Rigenera e rimuovi la vecchia chiave sb_secret_ da Supabase.
 const SUPABASE_ANON_KEY = "sb_publishable_Gy97lfaRfRNB4nVHWlVEaw_LEkJ7HNZ";
 const STORAGE_KEY = "cycle-calendar-state-v4";
 
