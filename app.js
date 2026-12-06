@@ -1,4 +1,6 @@
-const STORAGE_KEY = "cycle_calendar_v3";
+const SUPABASE_URL = "https://bwlgnqzyceqynabzcjsz.supabase.co/rest/v1/";
+const SUPABASE_ANON_KEY = "sb_publishable_Gy97lfaRfRNB4nVHWlVEaw_LEkJ7HNZ";
+const STORAGE_KEY = "cycle-calendar-state-v4";
 
 const defaultState = {
   profileCompleted: false,
@@ -110,6 +112,7 @@ function saveState() {
   } catch {
     // Ignora errori in contesti con storage limitato
   }
+  pushMyDataToCloud();
 }
 
 function pulseButtonSaved(btn, savedLabel = "✓ Salvato", originalLabel = "Salva") {
@@ -196,12 +199,18 @@ function generateSyncedCode() {
   return `CCS-${encodeBase64Utf8(JSON.stringify(compactPayload))}`;
 }
 
-function persistMyShareCode(code) {
-  state.myShareCode = code;
-  saveState();
+document.getElementById("share-partner-snapshot-btn").addEventListener("click", async () => {
+  const myCode = getOrCreateSyncId();
   const input = document.getElementById("couple-code-input");
-  if (input) input.value = state.myShareCode;
-}
+  if (input) input.value = myCode;
+
+  try {
+    await navigator.clipboard.writeText(myCode);
+    alert("Il tuo codice personale è stato copiato! Invialo al partner una sola volta.");
+  } catch {
+    alert("Copia manualmente questo codice: " + myCode);
+  }
+});
 
 function decodeCouplePayload(rawText) {
   const trimmedRaw = (rawText || "").trim();
@@ -1197,40 +1206,17 @@ document.getElementById("share-partner-snapshot-btn").addEventListener("click", 
   }
 });
 
-document.getElementById("link-partner-btn").addEventListener("click", () => {
-  const raw = document.getElementById("connect-partner-code").value;
-  try {
-    const data = decodeCouplePayload(raw);
-    if (!data) return;
-    const cleanDays = getCleanSortedDays(data.periodDays);
-    const lastISO =
-      data.lastPeriodISO && parseISODate(data.lastPeriodISO)
-        ? data.lastPeriodISO
-        : cleanDays.length
-          ? cleanDays[cleanDays.length - 1]
-          : "";
-    if (lastISO && !cleanDays.includes(lastISO)) {
-      cleanDays.push(lastISO);
-      cleanDays.sort();
-    }
-
-    state.partner = {
-      linked: true,
-      name: data.name || state.partner.name || "Partner",
-      hasCycle: Boolean(data.hasCycle),
-      lastPeriodISO: lastISO,
-      avgCycleLength: Math.min(50, Math.max(18, Number(data.avgCycleLength) || 28)),
-      periodDays: cleanDays,
-      syncCode: data.syncCode || raw.trim()
-    };
-    partnerMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-    saveState();
-    updateNavigationVisibility();
-    renderAll();
-    if (state.partner.hasCycle) switchTab("view-partner-cycle");
-  } catch {
-    alert("Codice partner non valido.");
+document.getElementById("link-partner-btn").addEventListener("click", async () => {
+  const input = document.getElementById("connect-partner-code");
+  const code = input.value.trim().toUpperCase();
+  
+  if (!code) {
+    alert("Inserisci il codice del partner.");
+    return;
   }
+
+  await syncAndWatchPartner(code);
+  alert("Partner collegato in tempo reale!");
 });
 
 // EXPORT / IMPORT JSON
@@ -1278,6 +1264,15 @@ document.getElementById("import-file").addEventListener("change", (e) => {
 applyTheme(state.theme || "rose");
 updateNavigationVisibility();
 renderAll();
+
 if (!state.profileCompleted) {
   openOnboarding();
+} else {
+  if (typeof pushMyDataToCloud === "function") {
+    pushMyDataToCloud();
+  }
+  const partnerSyncId = state.partner?.syncCode || state.partnerId;
+  if (partnerSyncId && typeof syncAndWatchPartner === "function") {
+    syncAndWatchPartner(partnerSyncId);
+  }
 }

@@ -1,5 +1,5 @@
-const CACHE_NAME = "cycle-calendar-v3";
-const ASSETS = ["./index.html", "./styles.css", "./app.js", "./manifest.json"];
+const CACHE_NAME = "cycle-calendar-v5";
+const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json"];
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -19,11 +19,18 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+
+  const url = new URL(event.request.url);
+  // Non mettere in cache chiamate esterne (es. Supabase)
+  if (url.origin !== self.location.origin) return;
+
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
         return response;
       })
       .catch(() => caches.match(event.request))
