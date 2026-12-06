@@ -1,11 +1,18 @@
-const SUPABASE_URL = "https://bwlgnqzyceqynabzcjsz.supabase.co/rest/v1/";
-// Usa SOLO la chiave pubblica (anon / publishable). Rigenera e rimuovi la vecchia chiave sb_secret_ da Supabase.
+const SUPABASE_URL = "https://bwlgnqzyceqynabzcjsz.supabase.co";
+// Usa SOLO la chiave pubblica (publishable / anon). Revoca la vecchia chiave sb_secret_ da Supabase.
 const SUPABASE_ANON_KEY = "sb_publishable_Gy97lfaRfRNB4nVHWlVEaw_LEkJ7HNZ";
 const STORAGE_KEY = "cycle-calendar-state-v4";
+
+const supabaseClient =
+  typeof window !== "undefined" && window.supabase && typeof window.supabase.createClient === "function"
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+let partnerRealtimeChannel = null;
 
 const defaultState = {
   profileCompleted: false,
   theme: "rose",
+  mySyncId: "",
   myShareCode: "",
   profile: {
     name: "",
@@ -200,18 +207,149 @@ function generateSyncedCode() {
   return `CCS-${encodeBase64Utf8(JSON.stringify(compactPayload))}`;
 }
 
-document.getElementById("share-partner-snapshot-btn").addEventListener("click", async () => {
-  const myCode = getOrCreateSyncId();
+function getOrCreateSyncId() {
+  if (state.mySyncId && /^SYNC-[A-Z0-9]{4,}$/.test(state.mySyncId)) {
+    return state.mySyncId;
+  }
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let token = "";
+  for (let i = 0; i < 6; i++) {
+    token += chars[Math.floor(Math.random() * chars.length)];
+  }
+  state.mySyncId = `SYNC-${token}`;
+  return state.mySyncId;
+}
+
+function persistMyShareCode(code) {
+  state.myShareCode = code;
   const input = document.getElementById("couple-code-input");
-  if (input) input.value = myCode;
+  if (input) input.value = code;
+  saveState();
+}
+
+function buildMyCloudPayload() {
+  const cleanDays = getCleanSortedDays(state.periodDays);
+  const lastISO = cleanDays.length ? cleanDays[cleanDays.length - 1] : "";
+  return {
+    name: state.profile.name || "Partner",
+    hasCycle: state.profile.userMode === "has-cycle",
+    lastPeriodISO: lastISO,
+    avgCycleLength: Math.min(50, Math.max(18, Number(getEffectiveAvgCycle()) || 28)),
+    periodDays: cleanDays
+  };
+}
+
+async function pushMyDataToCloud() {
+  if (!supabaseClient || !state.profileCompleted) return;
+  try {
+    const syncId = getOrCreateSyncId();
+    const payload = buildMyCloudPayload();
+    await supabaseClient.from("cycle_sync").upsert(
+      {
+        sync_id: syncId,
+        payload,
+        updated_at: new Date().toISOString()
+      },
+      { onConflict: "sync_id" }
+    );
+  } catch (err) {
+    console.warn("Sincronizzazione cloud non riuscita:", err);
+  }
+}
+
+function applyPartnerPayload(payload, syncCode) {
+  if (!payload || typeof payload !== "object") return;
+  const cleanDays = getCleanSortedDays(payload.periodDays || []);
+  const lastISO =
+    payload.lastPeriodISO && parseISODate(payload.lastPeriodISO)
+      ? payload.lastPeriodISO
+      : cleanDays.length
+        ? cleanDays[cleanDays.length - 1]
+        : "";
+  if (lastISO && !cleanDays.includes(lastISO)) {
+    cleanDays.push(lastISO);
+    cleanDays.sort();
+  }
+  state.partner = {
+    ...state.partner,
+    linked: true,
+    name: payload.name || state.partner.name || "Partner",
+    hasCycle: Boolean(payload.hasCycle),
+    lastPeriodISO: lastISO,
+    avgCycleLength: Math.min(50, Math.max(18, Number(payload.avgCycleLength) || 28)),
+    periodDays: cleanDays,
+    syncCode: syncCode || state.partner.syncCode || ""
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignora errori storage
+  }
+  updateNavigationVisibility();
+  renderAll();
+}
+
+async function syncAndWatchPartner(rawCode) {
+  const code = (rawCode || "").trim().toUpperCase();
+  if (!code) return false;
+
+  if (!supabaseClient) {
+    alert("Connessione a Supabase non disponibile. Controlla la rete e riprova.");
+    return false;
+  }
 
   try {
-    await navigator.clipboard.writeText(myCode);
-    alert("Il tuo codice personale è stato copiato! Invialo al partner una sola volta.");
-  } catch {
-    alert("Copia manualmente questo codice: " + myCode);
+    const { data, error } = await supabaseClient
+      .from("cycle_sync")
+      .select("payload")
+      .eq("sync_id", code)
+      .maybeSingle();
+
+    if (error) {
+      console.warn("Errore lettura Supabase:", error);
+      alert("Impossibile leggere i dati del partner da Supabase.");
+      return false;
+    }
+
+    if (data && data.payload) {
+      applyPartnerPayload(data.payload, code);
+    } else {
+      state.partner.linked = true;
+      state.partner.syncCode = code;
+      saveState();
+      updateNavigationVisibility();
+      renderAll();
+    }
+
+    if (partnerRealtimeChannel) {
+      supabaseClient.removeChannel(partnerRealtimeChannel);
+      partnerRealtimeChannel = null;
+    }
+
+    partnerRealtimeChannel = supabaseClient
+      .channel(`partner-sync-${code}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "cycle_sync",
+          filter: `sync_id=eq.${code}`
+        },
+        (change) => {
+          if (change && change.new && change.new.payload) {
+            applyPartnerPayload(change.new.payload, code);
+          }
+        }
+      )
+      .subscribe();
+
+    return true;
+  } catch (err) {
+    console.warn("Errore sync partner:", err);
+    return false;
   }
-});
+}
 
 function decodeCouplePayload(rawText) {
   const trimmedRaw = (rawText || "").trim();
@@ -739,8 +877,12 @@ function renderAll() {
   renderPartnerSection();
 
   if (!state.myShareCode) {
-    state.myShareCode = generateSyncedCode();
-    saveState();
+    state.myShareCode = getOrCreateSyncId();
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignora errori storage
+    }
   }
   document.getElementById("couple-code-input").value = state.myShareCode;
   document.getElementById("connect-partner-code").value = state.partner.syncCode || "";
@@ -1183,41 +1325,60 @@ document.getElementById("partner-quick-form").addEventListener("submit", (e) => 
   pulseButtonSaved(document.getElementById("save-partner-btn"), "✓ Aggiornato", "Aggiorna stima partner");
 });
 
-// 1) Copia codice breve invito
+// 1) Copia codice personale Realtime (SYNC-...)
 document.getElementById("copy-code-btn").addEventListener("click", async () => {
-  const code = generateShortInviteCode();
+  const code = getOrCreateSyncId();
   persistMyShareCode(code);
+  await pushMyDataToCloud();
   try {
     await navigator.clipboard.writeText(code);
-    alert(`Codice breve copiato: ${code}`);
+    alert(`Codice personale Realtime copiato: ${code}\nInvialo al/alla partner una sola volta.`);
   } catch {
-    alert("Seleziona e copia il codice nella casella.");
+    alert("Copia manualmente questo codice: " + code);
   }
 });
 
-// 2) Copia codice sincronizzato completo (include giorni di flusso)
+// 2) Copia codice sincronizzato offline completo (CCS-...)
 document.getElementById("share-partner-snapshot-btn").addEventListener("click", async () => {
   const code = generateSyncedCode();
   persistMyShareCode(code);
   try {
     await navigator.clipboard.writeText(code);
-    alert("Codice sincronizzato (con giorni di flusso) copiato: invialo al/alla partner.");
+    alert("Codice sincronizzato offline (con giorni di flusso) copiato: invialo al/alla partner.");
   } catch {
-    document.getElementById("connect-partner-code").value = code;
+    document.getElementById("couple-code-input").value = code;
+    alert("Seleziona e copia il codice nella casella.");
   }
 });
 
 document.getElementById("link-partner-btn").addEventListener("click", async () => {
   const input = document.getElementById("connect-partner-code");
-  const code = input.value.trim().toUpperCase();
-  
-  if (!code) {
+  const rawCode = input.value.trim();
+
+  if (!rawCode) {
     alert("Inserisci il codice del partner.");
     return;
   }
 
-  await syncAndWatchPartner(code);
-  alert("Partner collegato in tempo reale!");
+  if (rawCode.toUpperCase().startsWith("SYNC-")) {
+    const ok = await syncAndWatchPartner(rawCode);
+    if (ok) {
+      alert("Partner collegato in tempo reale!");
+    }
+    return;
+  }
+
+  try {
+    const decoded = decodeCouplePayload(rawCode);
+    if (!decoded) {
+      alert("Codice non valido.");
+      return;
+    }
+    applyPartnerPayload(decoded, rawCode);
+    alert("Partner collegato con successo!");
+  } catch {
+    alert("Codice non riconosciuto. Usa un codice SYNC-..., CC-... o CCS-...");
+  }
 });
 
 // EXPORT / IMPORT JSON
@@ -1269,11 +1430,9 @@ renderAll();
 if (!state.profileCompleted) {
   openOnboarding();
 } else {
-  if (typeof pushMyDataToCloud === "function") {
-    pushMyDataToCloud();
-  }
-  const partnerSyncId = state.partner?.syncCode || state.partnerId;
-  if (partnerSyncId && typeof syncAndWatchPartner === "function") {
-    syncAndWatchPartner(partnerSyncId);
+  pushMyDataToCloud();
+  const partnerSyncCode = state.partner?.syncCode || "";
+  if (partnerSyncCode.toUpperCase().startsWith("SYNC-")) {
+    syncAndWatchPartner(partnerSyncCode);
   }
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "cycle-calendar-v5";
+const CACHE_NAME = "cycle-calendar-v6";
 const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json"];
 
 self.addEventListener("install", (event) => {
