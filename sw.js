@@ -1,4 +1,4 @@
-const CACHE_NAME = "cycle-calendar-v8";
+const CACHE_NAME = "cycle-calendar-v9";
 const ASSETS = [
   "./index.html",
   "./styles.css",
