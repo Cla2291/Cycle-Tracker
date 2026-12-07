@@ -43,6 +43,85 @@ function parseISODate(iso) {
   return dt;
 }
 
+function isoToItalianDateInput(iso) {
+  const dt = parseISODate(iso);
+  if (!dt) return "";
+  const d = String(dt.getDate()).padStart(2, "0");
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const y = dt.getFullYear();
+  return `${d}/${m}/${y}`;
+}
+
+function italianDateInputToISO(raw) {
+  const val = (raw || "").trim();
+  if (!val) return "";
+  if (parseISODate(val)) return val;
+  const match = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/.exec(val);
+  if (!match) return "";
+  const d = match[1].padStart(2, "0");
+  const m = match[2].padStart(2, "0");
+  const y = match[3];
+  const candidate = `${y}-${m}-${d}`;
+  return parseISODate(candidate) ? candidate : "";
+}
+
+function setItalianDateFieldValue(inputId, isoValue) {
+  const textEl = document.getElementById(inputId);
+  const proxyEl = document.querySelector(`.native-date-proxy[data-proxy-for="${inputId}"]`);
+  const validISO = parseISODate(isoValue) ? isoValue : "";
+  if (textEl) textEl.value = validISO ? isoToItalianDateInput(validISO) : "";
+  if (proxyEl) proxyEl.value = validISO;
+}
+
+function getItalianDateFieldISO(inputId) {
+  const textEl = document.getElementById(inputId);
+  if (!textEl) return "";
+  return italianDateInputToISO(textEl.value);
+}
+
+function initItalianDateInputs() {
+  document.querySelectorAll(".date-picker-btn[data-picker-for]").forEach((btn) => {
+    const targetId = btn.dataset.pickerFor;
+    const textEl = document.getElementById(targetId);
+    const proxyEl = document.querySelector(`.native-date-proxy[data-proxy-for="${targetId}"]`);
+    if (!textEl || !proxyEl) return;
+
+    textEl.addEventListener("input", () => {
+      const digits = textEl.value.replace(/\D/g, "").slice(0, 8);
+      let formatted = digits;
+      if (digits.length > 4) {
+        formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+      } else if (digits.length > 2) {
+        formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+      }
+      textEl.value = formatted;
+      const iso = italianDateInputToISO(formatted);
+      proxyEl.value = iso;
+    });
+
+    btn.addEventListener("click", () => {
+      const currentISO = italianDateInputToISO(textEl.value);
+      if (currentISO) proxyEl.value = currentISO;
+      if (typeof proxyEl.showPicker === "function") {
+        try {
+          proxyEl.showPicker();
+          return;
+        } catch {
+          // Fallback al click standard
+        }
+      }
+      proxyEl.focus();
+      proxyEl.click();
+    });
+
+    proxyEl.addEventListener("change", () => {
+      if (proxyEl.value) {
+        textEl.value = isoToItalianDateInput(proxyEl.value);
+      }
+    });
+  });
+}
+
 function diffDays(a, b) {
   const msPerDay = 1000 * 60 * 60 * 24;
   return Math.round(
@@ -646,6 +725,17 @@ function renderWizardStep() {
   submitBtn.style.display = isLast ? "inline-flex" : "none";
 }
 
+function toggleOnboardingPartnerNameField() {
+  const partnerMode = document.getElementById("ob-partner-mode")?.value || "none";
+  const partnerNameInput = document.getElementById("ob-partner-name");
+  if (!partnerNameInput) return;
+  const hasPartner = partnerMode === "has-cycle" || partnerMode === "no-cycle";
+  partnerNameInput.style.display = hasPartner ? "" : "none";
+  if (!hasPartner) {
+    partnerNameInput.value = "";
+  }
+}
+
 function toggleOnboardingCycleFields() {
   const mode = document.querySelector('input[name="userMode"]:checked')?.value;
   const hasCycle = mode === "has-cycle";
@@ -653,6 +743,7 @@ function toggleOnboardingCycleFields() {
   document.getElementById("ob-no-cycle-note").style.display = hasCycle ? "none" : "block";
   document.getElementById("ob-partner-has-cycle-group").style.display = hasCycle ? "flex" : "none";
   document.getElementById("ob-partner-only-group").style.display = hasCycle ? "none" : "flex";
+  toggleOnboardingPartnerNameField();
 }
 
 function openOnboarding() {
@@ -669,7 +760,7 @@ function openOnboarding() {
   });
 
   const latestPeriod = getEffectiveLastPeriodISO();
-  document.getElementById("ob-last-period").value = latestPeriod;
+  setItalianDateFieldValue("ob-last-period", latestPeriod);
 
   if (mode === "has-cycle") {
     document.getElementById("ob-partner-mode").value = state.partner.linked
@@ -680,10 +771,11 @@ function openOnboarding() {
     document.getElementById("ob-partner-name").value = state.partner.name || "";
   } else {
     document.getElementById("ob-partner-only-name").value = state.partner.name || "";
-    document.getElementById("ob-partner-only-last-period").value = state.partner.lastPeriodISO || "";
+    setItalianDateFieldValue("ob-partner-only-last-period", state.partner.lastPeriodISO || "");
   }
 
   toggleOnboardingCycleFields();
+  toggleOnboardingPartnerNameField();
   renderWizardStep();
   onboardingModal.classList.add("open");
 }
@@ -691,6 +783,8 @@ function openOnboarding() {
 document.querySelectorAll('input[name="userMode"]').forEach((r) => {
   r.addEventListener("change", toggleOnboardingCycleFields);
 });
+
+document.getElementById("ob-partner-mode").addEventListener("change", toggleOnboardingPartnerNameField);
 
 nextBtn.addEventListener("click", () => {
   if (currentWizardStep === 0) {
@@ -727,7 +821,7 @@ document.getElementById("onboarding-form").addEventListener("submit", (e) => {
   const pronouns = document.getElementById("ob-pronouns").value.trim();
   const age = document.getElementById("ob-age").value.trim();
   const userMode = document.querySelector('input[name="userMode"]:checked')?.value || "has-cycle";
-  const lastPeriod = document.getElementById("ob-last-period").value;
+  const lastPeriod = getItalianDateFieldISO("ob-last-period");
   const currentlyBleeding = document.getElementById("ob-currently-bleeding").checked;
 
   state.profile = { name, pronouns, age, userMode, currentlyBleeding };
@@ -752,7 +846,7 @@ document.getElementById("onboarding-form").addEventListener("submit", (e) => {
     }
   } else {
     const pOnlyName = document.getElementById("ob-partner-only-name").value.trim();
-    const pOnlyLast = document.getElementById("ob-partner-only-last-period").value;
+    const pOnlyLast = getItalianDateFieldISO("ob-partner-only-last-period");
     state.partner.linked = true;
     state.partner.hasCycle = true;
     if (pOnlyName) state.partner.name = pOnlyName;
@@ -797,9 +891,42 @@ deleteAccountModal.addEventListener("click", (e) => {
   }
 });
 
+// MODALE NOTIFICA IN-APP (STESSO STILE DI CANCELLAZIONE ACCOUNT)
+const appNoticeModal = document.getElementById("app-notice-modal");
+const appNoticeBadge = document.getElementById("app-notice-badge");
+const appNoticeTitle = document.getElementById("app-notice-title");
+const appNoticeMessage = document.getElementById("app-notice-message");
+const closeAppNoticeBtn = document.getElementById("close-app-notice-btn");
+
+function openNoticeModal({ badge = "Notifica", title = "Avviso", message = "", buttonLabel = "Ok" }) {
+  appNoticeBadge.textContent = badge;
+  appNoticeTitle.textContent = title;
+  appNoticeMessage.textContent = message;
+  closeAppNoticeBtn.textContent = buttonLabel;
+  appNoticeModal.classList.add("open");
+  closeAppNoticeBtn.focus();
+}
+
+function closeNoticeModal() {
+  appNoticeModal.classList.remove("open");
+}
+
+closeAppNoticeBtn.addEventListener("click", closeNoticeModal);
+
+appNoticeModal.addEventListener("click", (e) => {
+  if (e.target === appNoticeModal) {
+    closeNoticeModal();
+  }
+});
+
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && deleteAccountModal.classList.contains("open")) {
-    closeDeleteAccountModal();
+  if (e.key === "Escape") {
+    if (deleteAccountModal.classList.contains("open")) {
+      closeDeleteAccountModal();
+    }
+    if (appNoticeModal.classList.contains("open")) {
+      closeNoticeModal();
+    }
   }
 });
 
@@ -1120,7 +1247,7 @@ function renderPartnerSection() {
   const pName = p.name || "Partner";
   document.getElementById("partner-calendar-title").textContent = `Calendario di ${pName}`;
   document.getElementById("partner-edit-name").value = p.name || "";
-  document.getElementById("partner-last-period").value = p.lastPeriodISO || "";
+  setItalianDateFieldValue("partner-last-period", p.lastPeriodISO || "");
   document.getElementById("partner-avg-cycle").value = p.avgCycleLength || 28;
   document.getElementById("saved-partner-code-label").textContent = p.syncCode
     ? `Codice partner salvato: ${p.syncCode}`
@@ -1277,7 +1404,7 @@ document.getElementById("daily-form").addEventListener("submit", (e) => {
 document.getElementById("partner-quick-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const pName = document.getElementById("partner-edit-name").value.trim();
-  const lastPeriodISO = document.getElementById("partner-last-period").value;
+  const lastPeriodISO = getItalianDateFieldISO("partner-last-period");
   const avgCycleLength = Math.min(50, Math.max(18, Number(document.getElementById("partner-avg-cycle").value) || 28));
 
   state.partner.linked = true;
@@ -1302,13 +1429,19 @@ document.getElementById("copy-code-btn").addEventListener("click", async () => {
   const pushed = await pushMyDataToSupabase();
   try {
     await navigator.clipboard.writeText(code);
-    alert(
-      pushed
-        ? `Codice sincronizzato cloud copiato: ${code}`
-        : `Codice copiato (${code}), ma la sincronizzazione online non è riuscita: controlla la connessione.`
-    );
+    openNoticeModal({
+      badge: "Sincronizzazione",
+      title: "Codice partner copiato",
+      message: pushed
+        ? `Il tuo codice ${code} è stato copiato negli appunti e sincronizzato online. Invialo al/alla partner per collegarvi.`
+        : `Il codice ${code} è stato copiato negli appunti, ma la sincronizzazione online non è riuscita al momento: controlla la connessione.`
+    });
   } catch {
-    alert("Seleziona e copia il codice nella casella.");
+    openNoticeModal({
+      badge: "Sincronizzazione",
+      title: "Copia il tuo codice",
+      message: `Seleziona e copia manualmente il codice dalla casella: ${code}`
+    });
   }
 });
 
@@ -1317,9 +1450,18 @@ document.getElementById("share-partner-snapshot-btn").addEventListener("click", 
   const code = generateSyncedCode();
   try {
     await navigator.clipboard.writeText(code);
-    alert("Codice sincronizzato offline (con giorni di flusso) copiato: invialo al/alla partner.");
+    openNoticeModal({
+      badge: "Condivisione offline",
+      title: "Codice sincronizzato copiato",
+      message: "Il codice completo con i giorni di flusso è stato copiato negli appunti: invialo al/alla partner."
+    });
   } catch {
     document.getElementById("connect-partner-code").value = code;
+    openNoticeModal({
+      badge: "Condivisione offline",
+      title: "Codice pronto",
+      message: "Copia il codice generato dalla casella e invialo al/alla partner."
+    });
   }
 });
 
@@ -1334,11 +1476,13 @@ document.getElementById("link-partner-btn").addEventListener("click", async () =
       : decodeCouplePayload(raw);
 
     if (!data) {
-      alert(
-        isCloudCode
+      openNoticeModal({
+        badge: "Attenzione",
+        title: "Codice non trovato",
+        message: isCloudCode
           ? "Codice non trovato su Supabase. Assicurati che il/la partner abbia completato il profilo e sincronizzato."
-          : "Codice partner non valido."
-      );
+          : "Il codice partner inserito non è valido."
+      });
       return;
     }
 
@@ -1369,7 +1513,11 @@ document.getElementById("link-partner-btn").addEventListener("click", async () =
     renderAll();
     if (state.partner.hasCycle) switchTab("view-partner-cycle");
   } catch {
-    alert("Codice partner non valido.");
+    openNoticeModal({
+      badge: "Attenzione",
+      title: "Codice non valido",
+      message: "Controlla di aver incollato correttamente l'intero codice del/della partner."
+    });
   }
 });
 
@@ -1406,7 +1554,11 @@ document.getElementById("import-file").addEventListener("change", (e) => {
       updateNavigationVisibility();
       renderAll();
     } catch {
-      alert("File JSON non valido.");
+      openNoticeModal({
+        badge: "Attenzione",
+        title: "File non valido",
+        message: "Il file selezionato non è un backup JSON valido."
+      });
     } finally {
       e.target.value = "";
     }
@@ -1414,7 +1566,8 @@ document.getElementById("import-file").addEventListener("change", (e) => {
   reader.readAsText(file);
 });
 
-// AVVIO & SINCRONIZZAZIONE AUTOMATICA PARTNER
+// AVVIO
+initItalianDateInputs();
 applyTheme(state.theme || "rose");
 updateNavigationVisibility();
 renderAll();
@@ -1425,7 +1578,6 @@ if (!state.profileCompleted) {
 }
 refreshLinkedPartnerFromSupabase();
 
-// Aggiorna automaticamente ogni 15 secondi e quando si torna sulla scheda/app
 setInterval(() => {
   if (!document.hidden) {
     refreshLinkedPartnerFromSupabase();

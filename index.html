@@ -61,7 +61,11 @@
         <div class="wizard-step" data-step="2">
           <div class="field-group" id="ob-period-section">
             <label for="ob-last-period">Quando è iniziato il tuo ultimo ciclo? (opzionale)</label>
-            <input type="date" id="ob-last-period" name="lastPeriod">
+            <div class="date-input-wrap">
+              <input type="text" id="ob-last-period" name="lastPeriod" inputmode="numeric" maxlength="10" placeholder="gg/mm/aaaa" autocomplete="off">
+              <button type="button" class="date-picker-btn" data-picker-for="ob-last-period" title="Scegli dal calendario" aria-label="Scegli data dal calendario">&#128197;</button>
+              <input type="date" class="native-date-proxy" data-proxy-for="ob-last-period" tabindex="-1" aria-hidden="true">
+            </div>
             <label class="inline-check">
               <input type="checkbox" id="ob-currently-bleeding" name="currentlyBleeding">
               <span>Ho il ciclo in corso in questo momento</span>
@@ -82,7 +86,7 @@
                 <option value="has-cycle">Sì, anche il/la partner ha il ciclo</option>
                 <option value="no-cycle">Sì, ma il/la partner non ha il ciclo</option>
               </select>
-              <input type="text" id="ob-partner-name" name="partnerName" placeholder="Nome partner (opz.)">
+              <input type="text" id="ob-partner-name" name="partnerName" placeholder="Nome partner (opz.)" style="display:none;">
             </div>
           </div>
 
@@ -90,7 +94,11 @@
             <label>Collega la persona di cui vuoi seguire il ciclo</label>
             <div class="inline-row">
               <input type="text" id="ob-partner-only-name" name="partnerOnlyName" placeholder="Nome (opz.)">
-              <input type="date" id="ob-partner-only-last-period" name="partnerOnlyLastPeriod" aria-label="Ultimo ciclo">
+              <div class="date-input-wrap">
+                <input type="text" id="ob-partner-only-last-period" name="partnerOnlyLastPeriod" inputmode="numeric" maxlength="10" placeholder="gg/mm/aaaa" aria-label="Ultimo ciclo" autocomplete="off">
+                <button type="button" class="date-picker-btn" data-picker-for="ob-partner-only-last-period" title="Scegli dal calendario" aria-label="Scegli data dal calendario">&#128197;</button>
+                <input type="date" class="native-date-proxy" data-proxy-for="ob-partner-only-last-period" tabindex="-1" aria-hidden="true">
+              </div>
             </div>
           </div>
         </div>
@@ -129,6 +137,21 @@
       <div class="confirm-actions">
         <button type="button" class="btn btn-outline" id="cancel-delete-account-btn">Annulla</button>
         <button type="button" class="btn btn-danger" id="confirm-delete-account-btn">Cancella account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale di notifica in-app (stile coerente con conferma cancellazione) -->
+  <div class="confirm-backdrop" id="app-notice-modal" role="dialog" aria-modal="true" aria-labelledby="app-notice-title">
+    <div class="card confirm-card">
+      <div class="onboarding-head">
+        <span class="status-pill" id="app-notice-badge">Sincronizzazione</span>
+        <h2 id="app-notice-title">Codice partner copiato</h2>
+        <p class="muted" id="app-notice-message"></p>
+      </div>
+
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-primary" id="close-app-notice-btn">Ok</button>
       </div>
     </div>
   </div>
@@ -182,13 +205,28 @@
 
         <div class="days-grid" id="calendar-days-grid"></div>
 
-        <div class="calendar-legend">
-          <span class="legend-item"><i class="swatch-dot period"></i>Flusso</span>
-          <span class="legend-item"><i class="swatch-dot predicted"></i>Flusso stimato</span>
-          <span class="legend-item"><i class="swatch-dot follicular"></i>Follicolare</span>
-          <span class="legend-item"><i class="swatch-dot ovulation"></i>Ovulazione</span>
-          <span class="legend-item"><i class="swatch-dot luteal"></i>Luteale</span>
-          <span class="legend-item"><i class="swatch-dot note"></i>Nota</span>
+        <div class="calendar-legend" aria-label="Legenda calendario">
+          <div class="legend-group">
+            <span class="legend-group-title">Mestruazioni</span>
+            <div class="legend-group-items">
+              <span class="legend-item"><i class="swatch-dot period"></i>Flusso</span>
+              <span class="legend-item"><i class="swatch-dot predicted"></i>Flusso stimato</span>
+            </div>
+          </div>
+          <div class="legend-group">
+            <span class="legend-group-title">Fasi del ciclo</span>
+            <div class="legend-group-items">
+              <span class="legend-item"><i class="swatch-dot follicular"></i>Follicolare</span>
+              <span class="legend-item"><i class="swatch-dot ovulation"></i>Ovulazione</span>
+              <span class="legend-item"><i class="swatch-dot luteal"></i>Luteale</span>
+            </div>
+          </div>
+          <div class="legend-group">
+            <span class="legend-group-title">Diario</span>
+            <div class="legend-group-items">
+              <span class="legend-item"><i class="swatch-dot note"></i>Nota / Sintomi</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -272,12 +310,22 @@
           <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
         </div>
         <div class="days-grid" id="partner-days-grid"></div>
-        <div class="calendar-legend">
-          <span class="legend-item"><i class="swatch-dot period"></i>Flusso</span>
-          <span class="legend-item"><i class="swatch-dot predicted"></i>Flusso stimato</span>
-          <span class="legend-item"><i class="swatch-dot follicular"></i>Follicolare</span>
-          <span class="legend-item"><i class="swatch-dot ovulation"></i>Ovulazione</span>
-          <span class="legend-item"><i class="swatch-dot luteal"></i>Luteale</span>
+        <div class="calendar-legend" aria-label="Legenda calendario partner">
+          <div class="legend-group">
+            <span class="legend-group-title">Mestruazioni</span>
+            <div class="legend-group-items">
+              <span class="legend-item"><i class="swatch-dot period"></i>Flusso</span>
+              <span class="legend-item"><i class="swatch-dot predicted"></i>Flusso stimato</span>
+            </div>
+          </div>
+          <div class="legend-group">
+            <span class="legend-group-title">Fasi del ciclo</span>
+            <div class="legend-group-items">
+              <span class="legend-item"><i class="swatch-dot follicular"></i>Follicolare</span>
+              <span class="legend-item"><i class="swatch-dot ovulation"></i>Ovulazione</span>
+              <span class="legend-item"><i class="swatch-dot luteal"></i>Luteale</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -299,7 +347,11 @@
         <form id="partner-quick-form" class="compact-log-form">
           <div class="inline-row">
             <input type="text" id="partner-edit-name" placeholder="Nome partner">
-            <input type="date" id="partner-last-period" aria-label="Ultimo ciclo partner">
+            <div class="date-input-wrap">
+              <input type="text" id="partner-last-period" inputmode="numeric" maxlength="10" placeholder="gg/mm/aaaa" aria-label="Ultimo ciclo partner" autocomplete="off">
+              <button type="button" class="date-picker-btn" data-picker-for="partner-last-period" title="Scegli dal calendario" aria-label="Scegli data dal calendario">&#128197;</button>
+              <input type="date" class="native-date-proxy" data-proxy-for="partner-last-period" tabindex="-1" aria-hidden="true">
+            </div>
           </div>
           <div class="inline-row">
             <input type="number" id="partner-avg-cycle" min="18" max="50" value="28" placeholder="Durata ciclo (gg)">
