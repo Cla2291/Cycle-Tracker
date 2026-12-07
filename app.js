@@ -1414,7 +1414,7 @@ document.getElementById("import-file").addEventListener("change", (e) => {
   reader.readAsText(file);
 });
 
-// AVVIO
+// AVVIO & SINCRONIZZAZIONE AUTOMATICA PARTNER
 applyTheme(state.theme || "rose");
 updateNavigationVisibility();
 renderAll();
@@ -1424,3 +1424,16 @@ if (!state.profileCompleted) {
   pushMyDataToSupabase();
 }
 refreshLinkedPartnerFromSupabase();
+
+// Aggiorna automaticamente ogni 15 secondi e quando si torna sulla scheda/app
+setInterval(() => {
+  if (!document.hidden) {
+    refreshLinkedPartnerFromSupabase();
+  }
+}, 15000);
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    refreshLinkedPartnerFromSupabase();
+  }
+});
