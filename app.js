@@ -165,7 +165,29 @@ const todayISO = toISODate(today);
 let currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 let partnerMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 let selectedDateISO = todayISO;
+let partnerSelectedDateISO = todayISO;
 let historyYear = today.getFullYear();
+
+const SYMPTOM_LABELS = {
+  crampi: "Crampi",
+  "mal-di-testa": "Mal di testa",
+  gonfiore: "Gonfiore",
+  energia: "Alta energia",
+  stanchezza: "Stanchezza"
+};
+
+const FLOW_LABELS = {
+  lieve: "Flusso lieve",
+  medio: "Flusso medio",
+  abbondante: "Flusso abbondante"
+};
+
+const MOOD_LABELS = {
+  sereno: "Umore: Sereno",
+  energico: "Umore: Energico",
+  sensibile: "Umore: Sensibile",
+  stanco: "Umore: Stanco"
+};
 
 function loadState() {
   try {
@@ -511,6 +533,7 @@ function getCycleStats(cycles, fallbackAvg = 28) {
 }
 
 // Previsione estesa ad almeno 6 mesi (10 cicli totali: 1 precedente + corrente + 8 futuri)
+// Finestra ovulatoria realistica di 5 giorni: da 3 giorni prima del picco fino a 1 giorno dopo
 function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
   const safeAvgCycle = Math.min(50, Math.max(18, Number(avgCycle) || 28));
   const safeAvgPeriod = Math.min(10, Math.max(3, Number(avgPeriod) || 5));
@@ -522,10 +545,14 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
       nextStart: null,
       daysUntilNext: null,
       cycleDay: null,
+      avgCycle: safeAvgCycle,
       predictedSet: new Set(),
       ovulationSet: new Set(),
+      ovulationPeakSet: new Set(),
       lutealSet: new Set(),
-      ovulationISO: null
+      ovulationISO: null,
+      ovulationStartISO: null,
+      ovulationEndISO: null
     };
   }
 
@@ -552,11 +579,14 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
 
   const predictedSet = new Set();
   const ovulationSet = new Set();
+  const ovulationPeakSet = new Set();
   const lutealSet = new Set();
 
   const cyclesToProject = 10;
   const baseStart = addDays(currentCycleStart, -safeAvgCycle);
   let primaryOvulationISO = null;
+  let primaryOvStartISO = null;
+  let primaryOvEndISO = null;
 
   for (let idx = 0; idx < cyclesToProject; idx++) {
     const cStart = addDays(baseStart, idx * safeAvgCycle);
@@ -566,14 +596,26 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
       predictedSet.add(toISODate(addDays(cStart, i)));
     }
 
-    const ovDate = addDays(cNext, -14);
-    const ovISO = toISODate(ovDate);
-    ovulationSet.add(ovISO);
-    if (idx === 1 || idx === 2) {
-      primaryOvulationISO = ovISO;
+    const ovPeakDate = addDays(cNext, -14);
+    const ovStartDate = addDays(ovPeakDate, -3);
+    const ovEndDate = addDays(ovPeakDate, 1);
+    const ovPeakISO = toISODate(ovPeakDate);
+
+    ovulationPeakSet.add(ovPeakISO);
+    for (let d = new Date(ovStartDate); diffDays(d, ovEndDate) >= 0; d = addDays(d, 1)) {
+      const iso = toISODate(d);
+      if (!predictedSet.has(iso)) {
+        ovulationSet.add(iso);
+      }
     }
 
-    for (let d = addDays(ovDate, 1); diffDays(d, cNext) > 0; d = addDays(d, 1)) {
+    if (!primaryOvulationISO && diffDays(today, ovEndDate) >= 0) {
+      primaryOvulationISO = ovPeakISO;
+      primaryOvStartISO = toISODate(ovStartDate);
+      primaryOvEndISO = toISODate(ovEndDate);
+    }
+
+    for (let d = addDays(ovEndDate, 1); diffDays(d, cNext) > 0; d = addDays(d, 1)) {
       lutealSet.add(toISODate(d));
     }
   }
@@ -584,30 +626,62 @@ function buildPredictionsFromStart(anchorStart, avgCycle, avgPeriod) {
     nextStart,
     daysUntilNext,
     cycleDay,
+    avgCycle: safeAvgCycle,
     predictedSet,
     ovulationSet,
+    ovulationPeakSet,
     lutealSet,
-    ovulationISO: primaryOvulationISO
+    ovulationISO: primaryOvulationISO,
+    ovulationStartISO: primaryOvStartISO,
+    ovulationEndISO: primaryOvEndISO
   };
 }
 
 function getDayPhaseInfo(iso, periodSet, pred) {
   if (periodSet.has(iso)) {
-    return { code: "period", label: "Mestruale (flusso)" };
+    return {
+      code: "period",
+      label: "Mestruale (flusso)",
+      detail: "Giorno di flusso registrato nel calendario"
+    };
   }
   if (!pred || !pred.hasData) {
-    return { code: "none", label: "Nessuna fase stimata" };
-  }
-  if (pred.ovulationSet.has(iso)) {
-    return { code: "ovulation", label: "Ovulazione stimata" };
+    return {
+      code: "none",
+      label: "Nessuna fase stimata",
+      detail: "Registra un giorno di flusso per attivare la stima delle fasi"
+    };
   }
   if (pred.predictedSet.has(iso)) {
-    return { code: "predicted", label: "Flusso stimato" };
+    return {
+      code: "predicted",
+      label: "Flusso stimato",
+      detail: "Inizio o prosecuzione stimata del flusso mestruale"
+    };
+  }
+  if (pred.ovulationSet.has(iso)) {
+    const isPeak = Boolean(pred.ovulationPeakSet && pred.ovulationPeakSet.has(iso));
+    return {
+      code: "ovulation",
+      isPeak,
+      label: isPeak ? "Ovulazione (picco)" : "Ovulazione",
+      detail: isPeak
+        ? "Giorno stimato di picco all'interno della finestra ovulatoria (5 giorni)"
+        : "Finestra ovulatoria e giorni fertili stimati (durata 5 giorni)"
+    };
   }
   if (pred.lutealSet.has(iso)) {
-    return { code: "luteal", label: "Fase luteale" };
+    return {
+      code: "luteal",
+      label: "Fase luteale",
+      detail: "Fase post-ovulatoria che precede il prossimo ciclo"
+    };
   }
-  return { code: "follicular", label: "Fase follicolare" };
+  return {
+    code: "follicular",
+    label: "Fase follicolare",
+    detail: "Fase tra la fine del flusso e la finestra ovulatoria"
+  };
 }
 
 // TEMA
@@ -936,6 +1010,7 @@ confirmDeleteAccountBtn.addEventListener("click", () => {
   currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
   partnerMonth = new Date(today.getFullYear(), today.getMonth(), 1);
   selectedDateISO = todayISO;
+  partnerSelectedDateISO = todayISO;
   historyYear = today.getFullYear();
   closeDeleteAccountModal();
   applyTheme("rose");
@@ -954,14 +1029,21 @@ function renderAll() {
 
   document.getElementById("calendar-month-label").textContent = formatMonthYear(currentMonth);
   renderMyBanner(pred);
-  renderCalendarGrid(
-    document.getElementById("calendar-days-grid"),
-    currentMonth,
+  const myPeriodSet = new Set(state.periodDays);
+  renderCalendarGrid({
+    gridEl: document.getElementById("calendar-days-grid"),
+    monthDate: currentMonth,
     pred,
-    new Set(state.periodDays),
-    true
-  );
-  renderSelectedDayForm(pred);
+    periodSet: myPeriodSet,
+    selectedISO: selectedDateISO,
+    showLogs: true,
+    onSelect: (iso) => {
+      selectedDateISO = iso;
+      renderAll();
+    }
+  });
+  renderMyDayInspector(pred, myPeriodSet);
+  renderSelectedDayForm();
   renderYearlyHistoryGrid({
     titleEl: document.getElementById("cycle-history-title"),
     listEl: document.getElementById("cycle-history-list"),
@@ -1027,13 +1109,27 @@ function renderMyBanner(pred) {
     headlineEl.innerHTML = `Stima superata da <strong>${Math.abs(pred.daysUntilNext)} giorni</strong>`;
   }
 
-  const ovText = pred.ovulationISO
-    ? ` · Ovulazione: ${formatShortDate(parseISODate(pred.ovulationISO))}`
-    : "";
+  const ovText =
+    pred.ovulationStartISO && pred.ovulationEndISO
+      ? ` · Ovulazione: ${formatShortDate(parseISODate(pred.ovulationStartISO))} – ${formatShortDate(parseISODate(pred.ovulationEndISO))}`
+      : pred.ovulationISO
+        ? ` · Ovulazione: ${formatShortDate(parseISODate(pred.ovulationISO))}`
+        : "";
   subEl.textContent = `Prossimo flusso: ${formatShortDate(pred.nextStart)}${ovText} · Previsione 6+ mesi attiva`;
 }
 
-function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
+function dayHasSavedLog(iso) {
+  const log = state.dailyLogs[iso];
+  if (!log) return false;
+  return Boolean(
+    (Array.isArray(log.symptoms) && log.symptoms.length) ||
+      (log.notes && log.notes.trim()) ||
+      Boolean(log.flowLevel) ||
+      (log.mood && log.mood !== "sereno")
+  );
+}
+
+function renderCalendarGrid({ gridEl, monthDate, pred, periodSet, selectedISO, showLogs = false, onSelect = null }) {
   gridEl.innerHTML = "";
   const year = monthDate.getFullYear();
   const month = monthDate.getMonth();
@@ -1049,10 +1145,7 @@ function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
 
   for (let day = 1; day <= lastDay.getDate(); day++) {
     const iso = toISODate(new Date(year, month, day));
-    const log = state.dailyLogs[iso];
-    const hasLog = Boolean(
-      interactive && log && ((log.symptoms && log.symptoms.length) || (log.notes && log.notes.trim()))
-    );
+    const hasLog = showLogs && dayHasSavedLog(iso);
     const phaseInfo = getDayPhaseInfo(iso, periodSet, pred);
 
     const btn = document.createElement("button");
@@ -1060,33 +1153,24 @@ function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
     btn.className = "day-cell";
     btn.title = `${formatShortDate(new Date(year, month, day))} — ${phaseInfo.label}`;
 
+    // Calendario snellito: evidenzia flusso, flusso stimato e finestra ovulatoria;
+    // toccando il giorno vengono mostrati fase completa e note.
     if (phaseInfo.code === "period") {
       btn.classList.add("is-period");
     } else if (phaseInfo.code === "ovulation") {
       btn.classList.add("is-ovulation");
+      if (phaseInfo.isPeak) btn.classList.add("is-ovulation-peak");
     } else if (phaseInfo.code === "predicted") {
       btn.classList.add("is-predicted");
-    } else if (phaseInfo.code === "luteal") {
-      btn.classList.add("is-luteal");
-    } else if (phaseInfo.code === "follicular") {
-      btn.classList.add("is-follicular");
     }
 
     if (iso === todayISO) btn.classList.add("is-today");
-    if (interactive && iso === selectedDateISO) btn.classList.add("is-selected");
+    if (selectedISO && iso === selectedISO) btn.classList.add("is-selected");
 
     const num = document.createElement("span");
     num.className = "day-num";
     num.textContent = String(day);
     btn.appendChild(num);
-
-    // Lineetta sotto il numero solo per follicolare e luteale
-    if (phaseInfo.code === "follicular" || phaseInfo.code === "luteal") {
-      const bar = document.createElement("span");
-      bar.className = "phase-bar";
-      bar.setAttribute("aria-hidden", "true");
-      btn.appendChild(bar);
-    }
 
     if (hasLog) {
       const dot = document.createElement("i");
@@ -1094,29 +1178,96 @@ function renderCalendarGrid(gridEl, monthDate, pred, periodSet, interactive) {
       btn.appendChild(dot);
     }
 
-    if (interactive) {
-      btn.addEventListener("click", () => {
-        selectedDateISO = iso;
-        renderCalendarGrid(gridEl, currentMonth, pred, periodSet, true);
-        renderSelectedDayForm(pred);
-      });
+    if (typeof onSelect === "function") {
+      btn.addEventListener("click", () => onSelect(iso));
     }
 
     gridEl.appendChild(btn);
   }
 }
 
-function renderSelectedDayForm(pred) {
+function applyPhaseBadge(badgeEl, phaseInfo) {
+  badgeEl.className = "phase-badge";
+  if (phaseInfo.code && phaseInfo.code !== "none") {
+    badgeEl.classList.add(`phase-${phaseInfo.code}`);
+  }
+  badgeEl.textContent = phaseInfo.label;
+}
+
+function renderMyDayInspector(pred, periodSet) {
   const titleEl = document.getElementById("selected-day-title");
-  const phaseEl = document.getElementById("selected-day-phase");
+  const detailEl = document.getElementById("selected-day-phase-detail");
+  const badgeEl = document.getElementById("selected-day-phase-badge");
+  const summaryEl = document.getElementById("selected-day-summary");
   const periodBtn = document.getElementById("toggle-period-btn");
+  const periodLabel = document.getElementById("toggle-period-label");
+
   const dateObj = parseISODate(selectedDateISO) || today;
   const formatted = formatItalianDate(dateObj);
-  titleEl.textContent = formatted.charAt(0).toUpperCase() + formatted.slice(1);
-  periodBtn.setAttribute("aria-pressed", String(state.periodDays.includes(selectedDateISO)));
+  const capDate = formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  titleEl.textContent = capDate;
 
-  const phaseInfo = getDayPhaseInfo(selectedDateISO, new Set(state.periodDays), pred);
-  phaseEl.textContent = `Giorno selezionato · ${phaseInfo.label}`;
+  const phaseInfo = getDayPhaseInfo(selectedDateISO, periodSet, pred);
+  applyPhaseBadge(badgeEl, phaseInfo);
+  detailEl.textContent = phaseInfo.detail;
+
+  const isPeriod = periodSet.has(selectedDateISO);
+  periodBtn.setAttribute("aria-pressed", String(isPeriod));
+  periodLabel.textContent = isPeriod
+    ? "Giorno di flusso registrato · Tocca per rimuovere"
+    : "Registra giorno di flusso";
+
+  // Visualizzazione riepilogativa di note, sintomi, flusso e umore del giorno
+  summaryEl.innerHTML = "";
+  const log = state.dailyLogs[selectedDateISO];
+  const hasContent = dayHasSavedLog(selectedDateISO);
+
+  if (!hasContent) {
+    const emptyMsg = document.createElement("p");
+    emptyMsg.className = "day-inspector-empty";
+    emptyMsg.textContent = "Nessuna nota o sintomo registrato per questo giorno.";
+    summaryEl.appendChild(emptyMsg);
+    return;
+  }
+
+  const tags = [];
+  if (log.flowLevel && FLOW_LABELS[log.flowLevel]) {
+    tags.push({ text: FLOW_LABELS[log.flowLevel], isFlow: true });
+  }
+  if (Array.isArray(log.symptoms)) {
+    log.symptoms.forEach((sym) => {
+      tags.push({ text: SYMPTOM_LABELS[sym] || sym, isFlow: false });
+    });
+  }
+  if (log.mood && MOOD_LABELS[log.mood]) {
+    tags.push({ text: MOOD_LABELS[log.mood], isFlow: false });
+  }
+
+  if (tags.length) {
+    const tagsWrap = document.createElement("div");
+    tagsWrap.className = "day-summary-tags";
+    tags.forEach((t) => {
+      const span = document.createElement("span");
+      span.className = `day-summary-tag${t.isFlow ? " tag-flow" : ""}`;
+      span.textContent = t.text;
+      tagsWrap.appendChild(span);
+    });
+    summaryEl.appendChild(tagsWrap);
+  }
+
+  if (log.notes && log.notes.trim()) {
+    const noteEl = document.createElement("p");
+    noteEl.className = "day-summary-note";
+    noteEl.textContent = `📝 ${log.notes.trim()}`;
+    summaryEl.appendChild(noteEl);
+  }
+}
+
+function renderSelectedDayForm() {
+  const formDateEl = document.getElementById("selected-day-form-date");
+  const dateObj = parseISODate(selectedDateISO) || today;
+  const formatted = formatItalianDate(dateObj);
+  formDateEl.textContent = formatted.charAt(0).toUpperCase() + formatted.slice(1);
 
   const log = state.dailyLogs[selectedDateISO] || {
     symptoms: [],
@@ -1130,7 +1281,10 @@ function renderSelectedDayForm(pred) {
   });
   document.getElementById("flow-level").value = log.flowLevel || "";
   document.getElementById("mood").value = log.mood || "sereno";
-  document.getElementById("notes").value = log.notes || "";
+  const notesEl = document.getElementById("notes");
+  if (document.activeElement !== notesEl) {
+    notesEl.value = log.notes || "";
+  }
 }
 
 // STORICO ANNUALE GENNAIO - DICEMBRE
@@ -1274,11 +1428,14 @@ function renderPartnerSection() {
     prefixLabel: `Storico ${pName}`
   });
 
+  const partnerInspector = document.getElementById("partner-day-inspector");
+
   if (!p.linked) {
     badge.textContent = "Non collegato";
     headline.innerHTML = `Collega un* <strong>partner</strong>`;
     sub.textContent = "Inserisci il codice del/della partner o la data ultimo ciclo qui sotto";
     grid.innerHTML = "";
+    if (partnerInspector) partnerInspector.style.display = "none";
     return;
   }
 
@@ -1287,6 +1444,7 @@ function renderPartnerSection() {
     headline.innerHTML = `<strong>${pName}</strong> è collegat*`;
     sub.textContent = "Modalità partner attiva senza calendario mestruale";
     grid.innerHTML = "";
+    if (partnerInspector) partnerInspector.style.display = "none";
     return;
   }
 
@@ -1328,7 +1486,29 @@ function renderPartnerSection() {
     sub.textContent = `Ultima stima: ${formatShortDate(pPred.nextStart)} · Previsione 6+ mesi attiva`;
   }
 
-  renderCalendarGrid(grid, partnerMonth, pPred, pPeriodSet, false);
+  renderCalendarGrid({
+    gridEl: grid,
+    monthDate: partnerMonth,
+    pred: pPred,
+    periodSet: pPeriodSet,
+    selectedISO: partnerSelectedDateISO,
+    showLogs: false,
+    onSelect: (iso) => {
+      partnerSelectedDateISO = iso;
+      renderPartnerSection();
+    }
+  });
+
+  if (partnerInspector) {
+    partnerInspector.style.display = "flex";
+    const pDateObj = parseISODate(partnerSelectedDateISO) || today;
+    const pFormatted = formatItalianDate(pDateObj);
+    document.getElementById("partner-selected-day-title").textContent =
+      pFormatted.charAt(0).toUpperCase() + pFormatted.slice(1);
+    const pDayPhase = getDayPhaseInfo(partnerSelectedDateISO, pPeriodSet, pPred);
+    applyPhaseBadge(document.getElementById("partner-selected-day-badge"), pDayPhase);
+    document.getElementById("partner-selected-day-detail").textContent = pDayPhase.detail;
+  }
 }
 
 // EVENTI CALENDARIO & GIORNO
@@ -1362,42 +1542,128 @@ document.getElementById("quick-log-btn").addEventListener("click", () => {
   currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
   selectedDateISO = todayISO;
   renderAll();
-  document.getElementById("selected-day-card").scrollIntoView({ behavior: "smooth" });
+  document.getElementById("my-day-inspector").scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
 
-document.getElementById("toggle-period-btn").addEventListener("click", () => {
-  const idx = state.periodDays.indexOf(selectedDateISO);
-  if (idx >= 0) state.periodDays.splice(idx, 1);
-  else state.periodDays.push(selectedDateISO);
-  state.periodDays = getCleanSortedDays(state.periodDays);
-  state.avgCycleLength = getEffectiveAvgCycle();
-  state.profile.currentlyBleeding = state.periodDays.includes(todayISO);
-  state.myShareCode = state.profileCompleted ? ensureMySyncId() : generateSyncedCode();
-  saveState();
-  pushMyDataToSupabase();
-  renderAll();
-});
+let autosaveTimer = null;
+let supabasePushTimer = null;
 
-document.getElementById("daily-form").addEventListener("submit", (e) => {
-  e.preventDefault();
+function flashAutosaveStatus() {
+  const pill = document.getElementById("autosave-status");
+  if (!pill) return;
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  pill.textContent = "✓ Salvato";
+  pill.classList.add("is-saved");
+  autosaveTimer = setTimeout(() => {
+    pill.textContent = "Salvataggio automatico";
+    pill.classList.remove("is-saved");
+  }, 1400);
+}
+
+function scheduleSupabasePush(immediate = false) {
+  if (supabasePushTimer) clearTimeout(supabasePushTimer);
+  if (immediate) {
+    pushMyDataToSupabase();
+  } else {
+    supabasePushTimer = setTimeout(() => {
+      pushMyDataToSupabase();
+    }, 450);
+  }
+}
+
+function autoSaveCurrentDayLog({ immediatePush = true } = {}) {
   const symptoms = [...document.querySelectorAll('input[name="symptoms"]:checked')].map((c) => c.value);
   const flowLevel = document.getElementById("flow-level").value;
   const mood = document.getElementById("mood").value;
-  const notes = document.getElementById("notes").value.trim();
+  const rawNotes = document.getElementById("notes").value;
+  const notes = rawNotes.trim();
 
   if (flowLevel && !state.periodDays.includes(selectedDateISO)) {
     state.periodDays.push(selectedDateISO);
   }
   state.periodDays = getCleanSortedDays(state.periodDays);
-
   state.avgCycleLength = getEffectiveAvgCycle();
   state.profile.currentlyBleeding = state.periodDays.includes(todayISO);
   state.myShareCode = state.profileCompleted ? ensureMySyncId() : generateSyncedCode();
-  state.dailyLogs[selectedDateISO] = { symptoms, flowLevel, mood, notes };
+
+  if (symptoms.length || flowLevel || notes || mood !== "sereno") {
+    state.dailyLogs[selectedDateISO] = { symptoms, flowLevel, mood, notes: rawNotes };
+  } else {
+    delete state.dailyLogs[selectedDateISO];
+  }
+
   saveState();
-  pushMyDataToSupabase();
+  scheduleSupabasePush(immediatePush);
+
+  // Aggiorna calendario, visualizzazione giorno e storico senza perdere il focus sulle note
+  const cycles = getCycles();
+  const { avgCycle, avgPeriod } = getCycleStats(cycles, state.avgCycleLength);
+  const lastStart = cycles.length ? cycles[0].start : parseISODate(getEffectiveLastPeriodISO());
+  const pred = buildPredictionsFromStart(lastStart, avgCycle, avgPeriod);
+  const myPeriodSet = new Set(state.periodDays);
+
+  renderMyBanner(pred);
+  renderCalendarGrid({
+    gridEl: document.getElementById("calendar-days-grid"),
+    monthDate: currentMonth,
+    pred,
+    periodSet: myPeriodSet,
+    selectedISO: selectedDateISO,
+    showLogs: true,
+    onSelect: (iso) => {
+      selectedDateISO = iso;
+      renderAll();
+    }
+  });
+  renderMyDayInspector(pred, myPeriodSet);
+  renderYearlyHistoryGrid({
+    titleEl: document.getElementById("cycle-history-title"),
+    listEl: document.getElementById("cycle-history-list"),
+    summaryEl: document.getElementById("cycle-stats-summary"),
+    daysArray: state.periodDays,
+    cycles,
+    avgCycle
+  });
+  flashAutosaveStatus();
+}
+
+document.getElementById("toggle-period-btn").addEventListener("click", () => {
+  const idx = state.periodDays.indexOf(selectedDateISO);
+  if (idx >= 0) {
+    state.periodDays.splice(idx, 1);
+    if (state.dailyLogs[selectedDateISO]?.flowLevel) {
+      state.dailyLogs[selectedDateISO].flowLevel = "";
+    }
+  } else {
+    state.periodDays.push(selectedDateISO);
+  }
+  state.periodDays = getCleanSortedDays(state.periodDays);
+  state.avgCycleLength = getEffectiveAvgCycle();
+  state.profile.currentlyBleeding = state.periodDays.includes(todayISO);
+  state.myShareCode = state.profileCompleted ? ensureMySyncId() : generateSyncedCode();
+  saveState();
+  scheduleSupabasePush(true);
   renderAll();
-  pulseButtonSaved(document.getElementById("save-day-btn"), "✓ Salvato", "Salva");
+});
+
+document.getElementById("daily-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+});
+
+document.querySelectorAll('input[name="symptoms"]').forEach((cb) => {
+  cb.addEventListener("change", () => autoSaveCurrentDayLog({ immediatePush: true }));
+});
+
+document.getElementById("flow-level").addEventListener("change", () => {
+  autoSaveCurrentDayLog({ immediatePush: true });
+});
+
+document.getElementById("mood").addEventListener("change", () => {
+  autoSaveCurrentDayLog({ immediatePush: true });
+});
+
+document.getElementById("notes").addEventListener("input", () => {
+  autoSaveCurrentDayLog({ immediatePush: false });
 });
 
 // PARTNER & COPPIA

@@ -189,7 +189,7 @@
         <button type="button" class="btn btn-primary btn-round" id="quick-log-btn">+ Oggi</button>
       </div>
 
-      <div class="card">
+      <div class="card calendar-card">
         <div class="calendar-header">
           <button type="button" class="icon-btn" id="prev-month-btn" aria-label="Mese precedente">&#8249;</button>
           <div class="month-title-wrap">
@@ -205,41 +205,32 @@
 
         <div class="days-grid" id="calendar-days-grid"></div>
 
-        <div class="calendar-legend" aria-label="Legenda calendario">
-          <div class="legend-group">
-            <span class="legend-group-title">Mestruazioni</span>
-            <div class="legend-group-items">
-              <span class="legend-item"><i class="swatch-dot period"></i>Flusso</span>
-              <span class="legend-item"><i class="swatch-dot predicted"></i>Flusso stimato</span>
+        <!-- Visualizzazione rapida del giorno cliccato (fase + note e sintomi) -->
+        <div class="day-inspector" id="my-day-inspector">
+          <div class="day-inspector-top">
+            <div class="day-inspector-heading">
+              <h3 id="selected-day-title">—</h3>
+              <p class="muted" id="selected-day-phase-detail">Tocca un giorno per vedere fase e note</p>
             </div>
+            <span class="phase-badge" id="selected-day-phase-badge">—</span>
           </div>
-          <div class="legend-group">
-            <span class="legend-group-title">Fasi del ciclo</span>
-            <div class="legend-group-items">
-              <span class="legend-item"><i class="swatch-dot follicular"></i>Follicolare</span>
-              <span class="legend-item"><i class="swatch-dot ovulation"></i>Ovulazione</span>
-              <span class="legend-item"><i class="swatch-dot luteal"></i>Luteale</span>
-            </div>
-          </div>
-          <div class="legend-group">
-            <span class="legend-group-title">Diario</span>
-            <div class="legend-group-items">
-              <span class="legend-item"><i class="swatch-dot note"></i>Nota / Sintomi</span>
-            </div>
-          </div>
+
+          <div class="day-inspector-body" id="selected-day-summary"></div>
+
+          <button type="button" class="period-pill-btn period-action-full" id="toggle-period-btn" aria-pressed="false">
+            <span aria-hidden="true">&#128167;</span>
+            <span id="toggle-period-label">Registra giorno di flusso</span>
+          </button>
         </div>
       </div>
 
       <div class="card" id="selected-day-card">
         <div class="day-detail-header">
           <div>
-            <span class="muted" id="selected-day-phase">Giorno selezionato</span>
-            <h3 id="selected-day-title">—</h3>
+            <h3>Sintomi e note</h3>
+            <span class="muted" id="selected-day-form-date">Giorno selezionato</span>
           </div>
-          <button type="button" class="period-pill-btn" id="toggle-period-btn" aria-pressed="false">
-            <span aria-hidden="true">&#128167;</span>
-            <span>Giorno di flusso</span>
-          </button>
+          <span class="autosave-pill" id="autosave-status" aria-live="polite">Salvataggio automatico</span>
         </div>
 
         <form class="compact-log-form" id="daily-form">
@@ -267,9 +258,8 @@
             </select>
           </div>
 
-          <div class="inline-row">
-            <input type="text" id="notes" name="notes" placeholder="Aggiungi una nota per questo giorno...">
-            <button type="submit" class="btn btn-primary" id="save-day-btn">Salva</button>
+          <div class="field-group">
+            <textarea id="notes" name="notes" rows="2" placeholder="Aggiungi una nota per questo giorno..."></textarea>
           </div>
         </form>
       </div>
@@ -297,7 +287,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card calendar-card">
         <div class="calendar-header">
           <button type="button" class="icon-btn" id="prev-partner-month-btn" aria-label="Mese precedente partner">&#8249;</button>
           <div class="month-title-wrap">
@@ -310,21 +300,14 @@
           <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
         </div>
         <div class="days-grid" id="partner-days-grid"></div>
-        <div class="calendar-legend" aria-label="Legenda calendario partner">
-          <div class="legend-group">
-            <span class="legend-group-title">Mestruazioni</span>
-            <div class="legend-group-items">
-              <span class="legend-item"><i class="swatch-dot period"></i>Flusso</span>
-              <span class="legend-item"><i class="swatch-dot predicted"></i>Flusso stimato</span>
+
+        <div class="day-inspector" id="partner-day-inspector" style="display:none;">
+          <div class="day-inspector-top">
+            <div class="day-inspector-heading">
+              <h3 id="partner-selected-day-title">—</h3>
+              <p class="muted" id="partner-selected-day-detail">Tocca un giorno per vedere la fase del ciclo</p>
             </div>
-          </div>
-          <div class="legend-group">
-            <span class="legend-group-title">Fasi del ciclo</span>
-            <div class="legend-group-items">
-              <span class="legend-item"><i class="swatch-dot follicular"></i>Follicolare</span>
-              <span class="legend-item"><i class="swatch-dot ovulation"></i>Ovulazione</span>
-              <span class="legend-item"><i class="swatch-dot luteal"></i>Luteale</span>
-            </div>
+            <span class="phase-badge" id="partner-selected-day-badge">—</span>
           </div>
         </div>
       </div>
