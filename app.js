@@ -24,6 +24,7 @@ const defaultState = {
     lastPeriodISO: "",
     avgCycleLength: 28,
     periodDays: [],
+    dailyLogs: {},
     syncCode: ""
   }
 };
@@ -199,7 +200,14 @@ function loadState() {
       ...base,
       ...parsed,
       profile: { ...base.profile, ...(parsed.profile || {}) },
-      partner: { ...base.partner, ...(parsed.partner || {}) },
+      partner: {
+        ...base.partner,
+        ...(parsed.partner || {}),
+        dailyLogs:
+          parsed.partner && parsed.partner.dailyLogs && typeof parsed.partner.dailyLogs === "object"
+            ? parsed.partner.dailyLogs
+            : {}
+      },
       periodDays: Array.isArray(parsed.periodDays) ? parsed.periodDays : [],
       dailyLogs: parsed.dailyLogs && typeof parsed.dailyLogs === "object" ? parsed.dailyLogs : {}
     };
@@ -227,6 +235,24 @@ function ensureMySyncId() {
   return state.mySyncId;
 }
 
+function getCleanDailyLogs(rawLogs) {
+  if (!rawLogs || typeof rawLogs !== "object") return {};
+  const cleaned = {};
+  for (const [iso, entry] of Object.entries(rawLogs)) {
+    if (!parseISODate(iso) || !entry || typeof entry !== "object") continue;
+    const symptoms = Array.isArray(entry.symptoms)
+      ? entry.symptoms.filter((s) => typeof s === "string" && s.trim())
+      : [];
+    const flowLevel = typeof entry.flowLevel === "string" ? entry.flowLevel.trim() : "";
+    const mood = typeof entry.mood === "string" && entry.mood.trim() ? entry.mood.trim() : "sereno";
+    const notes = typeof entry.notes === "string" ? entry.notes.trim() : "";
+    if (symptoms.length || flowLevel || notes || mood !== "sereno") {
+      cleaned[iso] = { symptoms, flowLevel, mood, notes };
+    }
+  }
+  return cleaned;
+}
+
 function buildMySyncPayload() {
   const cleanDays = getCleanSortedDays(state.periodDays);
   if (state.profile.currentlyBleeding && !cleanDays.includes(todayISO)) {
@@ -238,7 +264,8 @@ function buildMySyncPayload() {
     hasCycle: state.profile.userMode === "has-cycle",
     lastPeriodISO: cleanDays.length ? cleanDays[cleanDays.length - 1] : "",
     avgCycleLength: Math.min(50, Math.max(18, Number(getEffectiveAvgCycle()) || 28)),
-    periodDays: cleanDays
+    periodDays: cleanDays,
+    dailyLogs: getCleanDailyLogs(state.dailyLogs)
   };
 }
 
@@ -319,7 +346,8 @@ async function refreshLinkedPartnerFromSupabase() {
     hasCycle: Boolean(data.hasCycle),
     lastPeriodISO: lastISO,
     avgCycleLength: Math.min(50, Math.max(18, Number(data.avgCycleLength) || 28)),
-    periodDays: cleanDays
+    periodDays: cleanDays,
+    dailyLogs: getCleanDailyLogs(data.dailyLogs)
   };
   saveState();
   updateNavigationVisibility();
@@ -405,7 +433,8 @@ function generateSyncedCode() {
     c: state.profile.userMode === "has-cycle" ? 1 : 0,
     l: lastISO,
     a: avg,
-    d: cleanDays.map((iso) => iso.replace(/-/g, ""))
+    d: cleanDays.map((iso) => iso.replace(/-/g, "")),
+    g: getCleanDailyLogs(state.dailyLogs)
   };
   return `CCS-${encodeBase64Utf8(JSON.stringify(compactPayload))}`;
 }
@@ -450,6 +479,7 @@ function decodeCouplePayload(rawText) {
       lastPeriodISO: lastISO,
       avgCycleLength: Math.min(50, Math.max(18, Number(obj.a) || 28)),
       periodDays: sortedDays,
+      dailyLogs: getCleanDailyLogs(obj.g),
       syncCode: trimmedRaw
     };
   }
@@ -1037,6 +1067,7 @@ function renderAll() {
     periodSet: myPeriodSet,
     selectedISO: selectedDateISO,
     showLogs: true,
+    logsMap: state.dailyLogs,
     onSelect: (iso) => {
       selectedDateISO = iso;
       renderAll();
@@ -1118,9 +1149,8 @@ function renderMyBanner(pred) {
   subEl.textContent = `Prossimo flusso: ${formatShortDate(pred.nextStart)}${ovText} · Previsione 6+ mesi attiva`;
 }
 
-function dayHasSavedLog(iso) {
-  const log = state.dailyLogs[iso];
-  if (!log) return false;
+function entryHasSavedLog(log) {
+  if (!log || typeof log !== "object") return false;
   return Boolean(
     (Array.isArray(log.symptoms) && log.symptoms.length) ||
       (log.notes && log.notes.trim()) ||
@@ -1129,7 +1159,20 @@ function dayHasSavedLog(iso) {
   );
 }
 
-function renderCalendarGrid({ gridEl, monthDate, pred, periodSet, selectedISO, showLogs = false, onSelect = null }) {
+function dayHasSavedLog(iso, logsMap = state.dailyLogs) {
+  return entryHasSavedLog(logsMap ? logsMap[iso] : null);
+}
+
+function renderCalendarGrid({
+  gridEl,
+  monthDate,
+  pred,
+  periodSet,
+  selectedISO,
+  showLogs = false,
+  logsMap = state.dailyLogs,
+  onSelect = null
+}) {
   gridEl.innerHTML = "";
   const year = monthDate.getFullYear();
   const month = monthDate.getMonth();
@@ -1145,7 +1188,7 @@ function renderCalendarGrid({ gridEl, monthDate, pred, periodSet, selectedISO, s
 
   for (let day = 1; day <= lastDay.getDate(); day++) {
     const iso = toISODate(new Date(year, month, day));
-    const hasLog = showLogs && dayHasSavedLog(iso);
+    const hasLog = showLogs && dayHasSavedLog(iso, logsMap);
     const phaseInfo = getDayPhaseInfo(iso, periodSet, pred);
 
     const btn = document.createElement("button");
@@ -1153,8 +1196,6 @@ function renderCalendarGrid({ gridEl, monthDate, pred, periodSet, selectedISO, s
     btn.className = "day-cell";
     btn.title = `${formatShortDate(new Date(year, month, day))} — ${phaseInfo.label}`;
 
-    // Calendario snellito: evidenzia flusso, flusso stimato e finestra ovulatoria;
-    // toccando il giorno vengono mostrati fase completa e note.
     if (phaseInfo.code === "period") {
       btn.classList.add("is-period");
     } else if (phaseInfo.code === "ovulation") {
@@ -1194,38 +1235,13 @@ function applyPhaseBadge(badgeEl, phaseInfo) {
   badgeEl.textContent = phaseInfo.label;
 }
 
-function renderMyDayInspector(pred, periodSet) {
-  const titleEl = document.getElementById("selected-day-title");
-  const detailEl = document.getElementById("selected-day-phase-detail");
-  const badgeEl = document.getElementById("selected-day-phase-badge");
-  const summaryEl = document.getElementById("selected-day-summary");
-  const periodBtn = document.getElementById("toggle-period-btn");
-  const periodLabel = document.getElementById("toggle-period-label");
-
-  const dateObj = parseISODate(selectedDateISO) || today;
-  const formatted = formatItalianDate(dateObj);
-  const capDate = formatted.charAt(0).toUpperCase() + formatted.slice(1);
-  titleEl.textContent = capDate;
-
-  const phaseInfo = getDayPhaseInfo(selectedDateISO, periodSet, pred);
-  applyPhaseBadge(badgeEl, phaseInfo);
-  detailEl.textContent = phaseInfo.detail;
-
-  const isPeriod = periodSet.has(selectedDateISO);
-  periodBtn.setAttribute("aria-pressed", String(isPeriod));
-  periodLabel.textContent = isPeriod
-    ? "Giorno di flusso registrato · Tocca per rimuovere"
-    : "Registra giorno di flusso";
-
-  // Visualizzazione riepilogativa di note, sintomi, flusso e umore del giorno
+function renderDayLogSummary(summaryEl, log, emptyText = "Nessuna nota o sintomo registrato per questo giorno.") {
+  if (!summaryEl) return;
   summaryEl.innerHTML = "";
-  const log = state.dailyLogs[selectedDateISO];
-  const hasContent = dayHasSavedLog(selectedDateISO);
-
-  if (!hasContent) {
+  if (!entryHasSavedLog(log)) {
     const emptyMsg = document.createElement("p");
     emptyMsg.className = "day-inspector-empty";
-    emptyMsg.textContent = "Nessuna nota o sintomo registrato per questo giorno.";
+    emptyMsg.textContent = emptyText;
     summaryEl.appendChild(emptyMsg);
     return;
   }
@@ -1263,6 +1279,32 @@ function renderMyDayInspector(pred, periodSet) {
   }
 }
 
+function renderMyDayInspector(pred, periodSet) {
+  const titleEl = document.getElementById("selected-day-title");
+  const detailEl = document.getElementById("selected-day-phase-detail");
+  const badgeEl = document.getElementById("selected-day-phase-badge");
+  const summaryEl = document.getElementById("selected-day-summary");
+  const periodBtn = document.getElementById("toggle-period-btn");
+  const periodLabel = document.getElementById("toggle-period-label");
+
+  const dateObj = parseISODate(selectedDateISO) || today;
+  const formatted = formatItalianDate(dateObj);
+  const capDate = formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  titleEl.textContent = capDate;
+
+  const phaseInfo = getDayPhaseInfo(selectedDateISO, periodSet, pred);
+  applyPhaseBadge(badgeEl, phaseInfo);
+  detailEl.textContent = phaseInfo.detail;
+
+  const isPeriod = periodSet.has(selectedDateISO);
+  periodBtn.setAttribute("aria-pressed", String(isPeriod));
+  periodLabel.textContent = isPeriod
+    ? "Giorno di flusso registrato · Tocca per rimuovere"
+    : "Registra giorno di flusso";
+
+  renderDayLogSummary(summaryEl, state.dailyLogs[selectedDateISO]);
+}
+
 function renderSelectedDayForm() {
   const formDateEl = document.getElementById("selected-day-form-date");
   const dateObj = parseISODate(selectedDateISO) || today;
@@ -1287,24 +1329,52 @@ function renderSelectedDayForm() {
   }
 }
 
-// STORICO ANNUALE GENNAIO - DICEMBRE
+// STORICO ANNUALE GENNAIO - DICEMBRE (RICHIUDIBILE)
+function setHistoryCardExpanded(cardId, toggleBtnId, bodyId, expanded) {
+  const card = document.getElementById(cardId);
+  const btn = document.getElementById(toggleBtnId);
+  const body = document.getElementById(bodyId);
+  if (!card || !btn || !body) return;
+  card.classList.toggle("is-collapsed", !expanded);
+  btn.setAttribute("aria-expanded", String(expanded));
+  body.hidden = !expanded;
+}
+
+function toggleHistoryCard(cardId, toggleBtnId, bodyId) {
+  const btn = document.getElementById(toggleBtnId);
+  const isExpanded = btn?.getAttribute("aria-expanded") === "true";
+  setHistoryCardExpanded(cardId, toggleBtnId, bodyId, !isExpanded);
+}
+
+document.getElementById("toggle-my-history-btn").addEventListener("click", () => {
+  toggleHistoryCard("cycle-history-card", "toggle-my-history-btn", "cycle-history-body");
+});
+
+document.getElementById("toggle-partner-history-btn").addEventListener("click", () => {
+  toggleHistoryCard("partner-history-card", "toggle-partner-history-btn", "partner-history-body");
+});
+
 document.getElementById("prev-history-year-btn").addEventListener("click", () => {
   historyYear -= 1;
+  setHistoryCardExpanded("cycle-history-card", "toggle-my-history-btn", "cycle-history-body", true);
   renderAll();
 });
 
 document.getElementById("next-history-year-btn").addEventListener("click", () => {
   historyYear += 1;
+  setHistoryCardExpanded("cycle-history-card", "toggle-my-history-btn", "cycle-history-body", true);
   renderAll();
 });
 
 document.getElementById("prev-partner-history-year-btn").addEventListener("click", () => {
   historyYear -= 1;
+  setHistoryCardExpanded("partner-history-card", "toggle-partner-history-btn", "partner-history-body", true);
   renderAll();
 });
 
 document.getElementById("next-partner-history-year-btn").addEventListener("click", () => {
   historyYear += 1;
+  setHistoryCardExpanded("partner-history-card", "toggle-partner-history-btn", "partner-history-body", true);
   renderAll();
 });
 
@@ -1486,13 +1556,15 @@ function renderPartnerSection() {
     sub.textContent = `Ultima stima: ${formatShortDate(pPred.nextStart)} · Previsione 6+ mesi attiva`;
   }
 
+  const pLogs = p.dailyLogs || {};
   renderCalendarGrid({
     gridEl: grid,
     monthDate: partnerMonth,
     pred: pPred,
     periodSet: pPeriodSet,
     selectedISO: partnerSelectedDateISO,
-    showLogs: false,
+    showLogs: true,
+    logsMap: pLogs,
     onSelect: (iso) => {
       partnerSelectedDateISO = iso;
       renderPartnerSection();
@@ -1508,6 +1580,11 @@ function renderPartnerSection() {
     const pDayPhase = getDayPhaseInfo(partnerSelectedDateISO, pPeriodSet, pPred);
     applyPhaseBadge(document.getElementById("partner-selected-day-badge"), pDayPhase);
     document.getElementById("partner-selected-day-detail").textContent = pDayPhase.detail;
+    renderDayLogSummary(
+      document.getElementById("partner-selected-day-summary"),
+      pLogs[partnerSelectedDateISO],
+      `Nessuna nota o sintomo condiviso da ${pName} per questo giorno.`
+    );
   }
 }
 
@@ -1610,6 +1687,7 @@ function autoSaveCurrentDayLog({ immediatePush = true } = {}) {
     periodSet: myPeriodSet,
     selectedISO: selectedDateISO,
     showLogs: true,
+    logsMap: state.dailyLogs,
     onSelect: (iso) => {
       selectedDateISO = iso;
       renderAll();
@@ -1771,6 +1849,7 @@ document.getElementById("link-partner-btn").addEventListener("click", async () =
       lastPeriodISO: lastISO,
       avgCycleLength: Math.min(50, Math.max(18, Number(data.avgCycleLength) || 28)),
       periodDays: cleanDays,
+      dailyLogs: getCleanDailyLogs(data.dailyLogs),
       syncCode: data.syncCode || raw
     };
     partnerMonth = new Date(today.getFullYear(), today.getMonth(), 1);

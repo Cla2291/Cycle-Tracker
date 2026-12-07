@@ -156,6 +156,7 @@
     </div>
   </div>
 
+  <div class="app-shell">
   <!-- Top Bar -->
   <header class="app-header">
     <div class="container header-inner">
@@ -264,16 +265,21 @@
         </form>
       </div>
 
-      <div class="card" id="cycle-history-card">
+      <div class="card history-card is-collapsed" id="cycle-history-card">
         <div class="history-header">
-          <h3 id="cycle-history-title">Storico ciclo per anno</h3>
+          <button type="button" class="history-fold-btn" id="toggle-my-history-btn" aria-expanded="false" aria-controls="cycle-history-body">
+            <span class="fold-chevron" aria-hidden="true">&#9662;</span>
+            <h3 id="cycle-history-title">Storico ciclo per anno</h3>
+          </button>
           <div class="history-year-controls">
             <button type="button" class="icon-btn" id="prev-history-year-btn" aria-label="Anno precedente">&#8249;</button>
             <span class="history-year-badge" id="cycle-stats-summary">0 gg flusso</span>
             <button type="button" class="icon-btn" id="next-history-year-btn" aria-label="Anno successivo">&#8250;</button>
           </div>
         </div>
-        <div class="history-months-grid" id="cycle-history-list"></div>
+        <div class="history-collapsible-body" id="cycle-history-body" hidden>
+          <div class="history-months-grid" id="cycle-history-list"></div>
+        </div>
       </div>
     </section>
 
@@ -305,23 +311,30 @@
           <div class="day-inspector-top">
             <div class="day-inspector-heading">
               <h3 id="partner-selected-day-title">—</h3>
-              <p class="muted" id="partner-selected-day-detail">Tocca un giorno per vedere la fase del ciclo</p>
+              <p class="muted" id="partner-selected-day-detail">Tocca un giorno per vedere fase e note</p>
             </div>
             <span class="phase-badge" id="partner-selected-day-badge">—</span>
           </div>
+
+          <div class="day-inspector-body" id="partner-selected-day-summary"></div>
         </div>
       </div>
 
-      <div class="card" id="partner-history-card">
+      <div class="card history-card is-collapsed" id="partner-history-card">
         <div class="history-header">
-          <h3 id="partner-history-title">Storico ciclo per anno</h3>
+          <button type="button" class="history-fold-btn" id="toggle-partner-history-btn" aria-expanded="false" aria-controls="partner-history-body">
+            <span class="fold-chevron" aria-hidden="true">&#9662;</span>
+            <h3 id="partner-history-title">Storico ciclo per anno</h3>
+          </button>
           <div class="history-year-controls">
             <button type="button" class="icon-btn" id="prev-partner-history-year-btn" aria-label="Anno precedente partner">&#8249;</button>
             <span class="history-year-badge" id="partner-stats-summary">0 gg flusso</span>
             <button type="button" class="icon-btn" id="next-partner-history-year-btn" aria-label="Anno successivo partner">&#8250;</button>
           </div>
         </div>
-        <div class="history-months-grid" id="partner-history-list"></div>
+        <div class="history-collapsible-body" id="partner-history-body" hidden>
+          <div class="history-months-grid" id="partner-history-list"></div>
+        </div>
       </div>
 
       <div class="card">
@@ -367,7 +380,7 @@
 
       <div class="card">
         <h3>Collegamento di coppia</h3>
-        <p class="muted"><strong>Copia codice</strong> copia il codice breve d'invito; <strong>Copia codice sincronizzato</strong> include anche i giorni di flusso registrati quando aggiorni il calendario.</p>
+        <p class="muted"><strong>Copia codice</strong> copia il tuo codice cloud sincronizzato (giorni di flusso, note e sintomi); <strong>Copia codice sincronizzato</strong> genera un codice offline completo.</p>
 
         <div class="field-group">
           <label for="couple-code-input">Il tuo codice salvato in memoria</label>
@@ -416,6 +429,7 @@
       <span>Profilo</span>
     </button>
   </nav>
+  </div>
 
   <script src="app.js"></script>
   <script>
