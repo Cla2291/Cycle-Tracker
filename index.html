@@ -7,6 +7,9 @@
   <title>Cycle Calendar</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
   <!-- Questionario iniziale a popup step-by-step -->
@@ -342,7 +345,7 @@
         <div class="field-group">
           <label for="connect-partner-code">Codice del/della partner (salvato dopo il collegamento)</label>
           <div class="inline-row">
-            <input type="text" id="connect-partner-code" placeholder="Incolla codice breve o CCS-... del/della partner">
+            <input type="text" id="connect-partner-code" placeholder="Incolla codice SYNC-..., breve o CCS-... del/della partner">
             <button type="button" class="btn btn-primary" id="link-partner-btn">Collega</button>
           </div>
         </div>
@@ -379,7 +382,6 @@
     </button>
   </nav>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="app.js"></script>
   <script>
     if ("serviceWorker" in navigator) {

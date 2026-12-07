@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff4d6d"/>
+      <stop offset="100%" stop-color="#ff758f"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#ffe8ee" stop-opacity="0.75"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Outer subtle cycle ring -->
+  <circle cx="256" cy="256" r="168" fill="none" stroke="url(#ring)" stroke-width="24" stroke-dasharray="760 120" stroke-linecap="round" transform="rotate(-55 256 256)"/>
+  <!-- Small phase dots on ring -->
+  <circle cx="380" cy="142" r="18" fill="#ffffff"/>
+  <circle cx="422" cy="230" r="12" fill="#ffe8ee" opacity="0.9"/>
+  <!-- Stylized droplet in center -->
+  <path d="M256 146 C256 146 184 236 184 292 C184 332 216 364 256 364 C296 364 328 332 328 292 C328 236 256 146 256 146 Z" fill="#ffffff"/>
+  <!-- Subtle inner highlight -->
+  <path d="M236 270 C226 286 226 308 238 322" fill="none" stroke="#ff758f" stroke-width="10" stroke-linecap="round" opacity="0.45"/>
+</svg>

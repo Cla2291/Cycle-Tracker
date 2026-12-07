@@ -1,19 +1,12 @@
-const SUPABASE_URL = "https://bwlgnqzyceqynabzcjsz.supabase.co";
-// Usa SOLO la chiave pubblica (publishable / anon). Revoca la vecchia chiave sb_secret_ da Supabase.
-const SUPABASE_ANON_KEY = "sb_publishable_Gy97lfaRfRNB4nVHWlVEaw_LEkJ7HNZ";
-const STORAGE_KEY = "cycle-calendar-state-v4";
-
-const supabaseClient =
-  typeof window !== "undefined" && window.supabase && typeof window.supabase.createClient === "function"
-    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-    : null;
-let partnerRealtimeChannel = null;
+const STORAGE_KEY = "cycle_calendar_v3";
+const SUPABASE_REST_URL = "https://bwlgnqzyceqynabzcjsz.supabase.co/rest/v1/cycle_sync";
+const SUPABASE_KEY = "sb_publishable_Gy97lfaRfRNB4nVHWlVEaw_LEkJ7HNZ";
 
 const defaultState = {
   profileCompleted: false,
   theme: "rose",
-  mySyncId: "",
   myShareCode: "",
+  mySyncId: "",
   profile: {
     name: "",
     pronouns: "",
@@ -120,7 +113,116 @@ function saveState() {
   } catch {
     // Ignora errori in contesti con storage limitato
   }
-  pushMyDataToCloud();
+}
+
+function ensureMySyncId() {
+  if (!state.mySyncId) {
+    const token = sanitizeCodeToken(state.profile.name).slice(0, 6);
+    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+    state.mySyncId = `SYNC-${token}-${rand}`;
+    state.myShareCode = state.mySyncId;
+    saveState();
+  }
+  return state.mySyncId;
+}
+
+function buildMySyncPayload() {
+  const cleanDays = getCleanSortedDays(state.periodDays);
+  if (state.profile.currentlyBleeding && !cleanDays.includes(todayISO)) {
+    cleanDays.push(todayISO);
+    cleanDays.sort();
+  }
+  return {
+    name: state.profile.name || "Partner",
+    hasCycle: state.profile.userMode === "has-cycle",
+    lastPeriodISO: cleanDays.length ? cleanDays[cleanDays.length - 1] : "",
+    avgCycleLength: Math.min(50, Math.max(18, Number(getEffectiveAvgCycle()) || 28)),
+    periodDays: cleanDays
+  };
+}
+
+async function pushMyDataToSupabase() {
+  if (!state.profileCompleted) return false;
+  const syncId = ensureMySyncId();
+  const body = {
+    sync_id: syncId,
+    payload: buildMySyncPayload(),
+    updated_at: new Date().toISOString()
+  };
+
+  try {
+    const res = await fetch(`${SUPABASE_REST_URL}?on_conflict=sync_id`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_KEY,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal"
+      },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      console.error("Errore push Supabase:", res.status, await res.text());
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("Errore di rete Supabase (push):", err);
+    return false;
+  }
+}
+
+async function pullPartnerFromSupabase(syncId) {
+  const cleanId = (syncId || "").trim().toUpperCase();
+  if (!cleanId.startsWith("SYNC-")) return null;
+
+  try {
+    const url = `${SUPABASE_REST_URL}?sync_id=eq.${encodeURIComponent(cleanId)}&select=payload,updated_at`;
+    const res = await fetch(url, {
+      method: "GET",
+      headers: {
+        apikey: SUPABASE_KEY,
+        Accept: "application/json"
+      }
+    });
+    if (!res.ok) {
+      console.error("Errore pull Supabase:", res.status, await res.text());
+      return null;
+    }
+    const rows = await res.json();
+    if (!Array.isArray(rows) || !rows.length || !rows[0].payload) return null;
+    return { ...rows[0].payload, syncCode: cleanId };
+  } catch (err) {
+    console.error("Errore di rete Supabase (pull):", err);
+    return null;
+  }
+}
+
+async function refreshLinkedPartnerFromSupabase() {
+  if (!state.partner.linked || !state.partner.syncCode?.toUpperCase().startsWith("SYNC-")) return;
+  const data = await pullPartnerFromSupabase(state.partner.syncCode);
+  if (!data) return;
+  const cleanDays = getCleanSortedDays(data.periodDays);
+  const lastISO =
+    data.lastPeriodISO && parseISODate(data.lastPeriodISO)
+      ? data.lastPeriodISO
+      : cleanDays.length
+        ? cleanDays[cleanDays.length - 1]
+        : state.partner.lastPeriodISO;
+  if (lastISO && !cleanDays.includes(lastISO)) {
+    cleanDays.push(lastISO);
+    cleanDays.sort();
+  }
+  state.partner = {
+    ...state.partner,
+    name: data.name || state.partner.name,
+    hasCycle: Boolean(data.hasCycle),
+    lastPeriodISO: lastISO,
+    avgCycleLength: Math.min(50, Math.max(18, Number(data.avgCycleLength) || 28)),
+    periodDays: cleanDays
+  };
+  saveState();
+  updateNavigationVisibility();
+  renderAll();
 }
 
 function pulseButtonSaved(btn, savedLabel = "✓ Salvato", originalLabel = "Salva") {
@@ -207,148 +309,11 @@ function generateSyncedCode() {
   return `CCS-${encodeBase64Utf8(JSON.stringify(compactPayload))}`;
 }
 
-function getOrCreateSyncId() {
-  if (state.mySyncId && /^SYNC-[A-Z0-9]{4,}$/.test(state.mySyncId)) {
-    return state.mySyncId;
-  }
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let token = "";
-  for (let i = 0; i < 6; i++) {
-    token += chars[Math.floor(Math.random() * chars.length)];
-  }
-  state.mySyncId = `SYNC-${token}`;
-  return state.mySyncId;
-}
-
 function persistMyShareCode(code) {
   state.myShareCode = code;
-  const input = document.getElementById("couple-code-input");
-  if (input) input.value = code;
   saveState();
-}
-
-function buildMyCloudPayload() {
-  const cleanDays = getCleanSortedDays(state.periodDays);
-  const lastISO = cleanDays.length ? cleanDays[cleanDays.length - 1] : "";
-  return {
-    name: state.profile.name || "Partner",
-    hasCycle: state.profile.userMode === "has-cycle",
-    lastPeriodISO: lastISO,
-    avgCycleLength: Math.min(50, Math.max(18, Number(getEffectiveAvgCycle()) || 28)),
-    periodDays: cleanDays
-  };
-}
-
-async function pushMyDataToCloud() {
-  if (!supabaseClient || !state.profileCompleted) return;
-  try {
-    const syncId = getOrCreateSyncId();
-    const payload = buildMyCloudPayload();
-    await supabaseClient.from("cycle_sync").upsert(
-      {
-        sync_id: syncId,
-        payload,
-        updated_at: new Date().toISOString()
-      },
-      { onConflict: "sync_id" }
-    );
-  } catch (err) {
-    console.warn("Sincronizzazione cloud non riuscita:", err);
-  }
-}
-
-function applyPartnerPayload(payload, syncCode) {
-  if (!payload || typeof payload !== "object") return;
-  const cleanDays = getCleanSortedDays(payload.periodDays || []);
-  const lastISO =
-    payload.lastPeriodISO && parseISODate(payload.lastPeriodISO)
-      ? payload.lastPeriodISO
-      : cleanDays.length
-        ? cleanDays[cleanDays.length - 1]
-        : "";
-  if (lastISO && !cleanDays.includes(lastISO)) {
-    cleanDays.push(lastISO);
-    cleanDays.sort();
-  }
-  state.partner = {
-    ...state.partner,
-    linked: true,
-    name: payload.name || state.partner.name || "Partner",
-    hasCycle: Boolean(payload.hasCycle),
-    lastPeriodISO: lastISO,
-    avgCycleLength: Math.min(50, Math.max(18, Number(payload.avgCycleLength) || 28)),
-    periodDays: cleanDays,
-    syncCode: syncCode || state.partner.syncCode || ""
-  };
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignora errori storage
-  }
-  updateNavigationVisibility();
-  renderAll();
-}
-
-async function syncAndWatchPartner(rawCode) {
-  const code = (rawCode || "").trim().toUpperCase();
-  if (!code) return false;
-
-  if (!supabaseClient) {
-    alert("Connessione a Supabase non disponibile. Controlla la rete e riprova.");
-    return false;
-  }
-
-  try {
-    const { data, error } = await supabaseClient
-      .from("cycle_sync")
-      .select("payload")
-      .eq("sync_id", code)
-      .maybeSingle();
-
-    if (error) {
-      console.warn("Errore lettura Supabase:", error);
-      alert("Impossibile leggere i dati del partner da Supabase.");
-      return false;
-    }
-
-    if (data && data.payload) {
-      applyPartnerPayload(data.payload, code);
-    } else {
-      state.partner.linked = true;
-      state.partner.syncCode = code;
-      saveState();
-      updateNavigationVisibility();
-      renderAll();
-    }
-
-    if (partnerRealtimeChannel) {
-      supabaseClient.removeChannel(partnerRealtimeChannel);
-      partnerRealtimeChannel = null;
-    }
-
-    partnerRealtimeChannel = supabaseClient
-      .channel(`partner-sync-${code}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "cycle_sync",
-          filter: `sync_id=eq.${code}`
-        },
-        (change) => {
-          if (change && change.new && change.new.payload) {
-            applyPartnerPayload(change.new.payload, code);
-          }
-        }
-      )
-      .subscribe();
-
-    return true;
-  } catch (err) {
-    console.warn("Errore sync partner:", err);
-    return false;
-  }
+  const input = document.getElementById("couple-code-input");
+  if (input) input.value = state.myShareCode;
 }
 
 function decodeCouplePayload(rawText) {
@@ -589,6 +554,9 @@ function switchTab(targetId) {
   document.querySelectorAll(".tab-panel").forEach((panel) => {
     panel.classList.toggle("active", panel.id === targetId);
   });
+  if (targetId === "view-partner-cycle") {
+    refreshLinkedPartnerFromSupabase();
+  }
 }
 
 function updateNavigationVisibility() {
@@ -794,9 +762,10 @@ document.getElementById("onboarding-form").addEventListener("submit", (e) => {
     }
   }
 
-  state.myShareCode = generateSyncedCode();
   state.profileCompleted = true;
+  state.myShareCode = ensureMySyncId();
   saveState();
+  pushMyDataToSupabase();
   onboardingModal.classList.remove("open");
   updateNavigationVisibility();
   renderAll();
@@ -876,15 +845,14 @@ function renderAll() {
   });
   renderPartnerSection();
 
-  if (!state.myShareCode) {
-    state.myShareCode = getOrCreateSyncId();
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignora errori storage
-    }
+  if (state.profileCompleted && !state.mySyncId) {
+    ensureMySyncId();
   }
-  document.getElementById("couple-code-input").value = state.myShareCode;
+  if (!state.myShareCode) {
+    state.myShareCode = state.mySyncId || generateSyncedCode();
+    saveState();
+  }
+  document.getElementById("couple-code-input").value = state.mySyncId || state.myShareCode;
   document.getElementById("connect-partner-code").value = state.partner.syncCode || "";
 }
 
@@ -1277,8 +1245,9 @@ document.getElementById("toggle-period-btn").addEventListener("click", () => {
   state.periodDays = getCleanSortedDays(state.periodDays);
   state.avgCycleLength = getEffectiveAvgCycle();
   state.profile.currentlyBleeding = state.periodDays.includes(todayISO);
-  state.myShareCode = generateSyncedCode();
+  state.myShareCode = state.profileCompleted ? ensureMySyncId() : generateSyncedCode();
   saveState();
+  pushMyDataToSupabase();
   renderAll();
 });
 
@@ -1296,9 +1265,10 @@ document.getElementById("daily-form").addEventListener("submit", (e) => {
 
   state.avgCycleLength = getEffectiveAvgCycle();
   state.profile.currentlyBleeding = state.periodDays.includes(todayISO);
-  state.myShareCode = generateSyncedCode();
+  state.myShareCode = state.profileCompleted ? ensureMySyncId() : generateSyncedCode();
   state.dailyLogs[selectedDateISO] = { symptoms, flowLevel, mood, notes };
   saveState();
+  pushMyDataToSupabase();
   renderAll();
   pulseButtonSaved(document.getElementById("save-day-btn"), "✓ Salvato", "Salva");
 });
@@ -1325,59 +1295,81 @@ document.getElementById("partner-quick-form").addEventListener("submit", (e) => 
   pulseButtonSaved(document.getElementById("save-partner-btn"), "✓ Aggiornato", "Aggiorna stima partner");
 });
 
-// 1) Copia codice personale Realtime (SYNC-...)
+// 1) Copia codice cloud Supabase (SYNC-...)
 document.getElementById("copy-code-btn").addEventListener("click", async () => {
-  const code = getOrCreateSyncId();
+  const code = ensureMySyncId();
   persistMyShareCode(code);
-  await pushMyDataToCloud();
+  const pushed = await pushMyDataToSupabase();
   try {
     await navigator.clipboard.writeText(code);
-    alert(`Codice personale Realtime copiato: ${code}\nInvialo al/alla partner una sola volta.`);
+    alert(
+      pushed
+        ? `Codice sincronizzato cloud copiato: ${code}`
+        : `Codice copiato (${code}), ma la sincronizzazione online non è riuscita: controlla la connessione.`
+    );
   } catch {
-    alert("Copia manualmente questo codice: " + code);
-  }
-});
-
-// 2) Copia codice sincronizzato offline completo (CCS-...)
-document.getElementById("share-partner-snapshot-btn").addEventListener("click", async () => {
-  const code = generateSyncedCode();
-  persistMyShareCode(code);
-  try {
-    await navigator.clipboard.writeText(code);
-    alert("Codice sincronizzato offline (con giorni di flusso) copiato: invialo al/alla partner.");
-  } catch {
-    document.getElementById("couple-code-input").value = code;
     alert("Seleziona e copia il codice nella casella.");
   }
 });
 
+// 2) Copia codice snapshot offline completo (CCS-... con giorni di flusso)
+document.getElementById("share-partner-snapshot-btn").addEventListener("click", async () => {
+  const code = generateSyncedCode();
+  try {
+    await navigator.clipboard.writeText(code);
+    alert("Codice sincronizzato offline (con giorni di flusso) copiato: invialo al/alla partner.");
+  } catch {
+    document.getElementById("connect-partner-code").value = code;
+  }
+});
+
 document.getElementById("link-partner-btn").addEventListener("click", async () => {
-  const input = document.getElementById("connect-partner-code");
-  const rawCode = input.value.trim();
-
-  if (!rawCode) {
-    alert("Inserisci il codice del partner.");
-    return;
-  }
-
-  if (rawCode.toUpperCase().startsWith("SYNC-")) {
-    const ok = await syncAndWatchPartner(rawCode);
-    if (ok) {
-      alert("Partner collegato in tempo reale!");
-    }
-    return;
-  }
+  const raw = document.getElementById("connect-partner-code").value.trim();
+  if (!raw) return;
 
   try {
-    const decoded = decodeCouplePayload(rawCode);
-    if (!decoded) {
-      alert("Codice non valido.");
+    const isCloudCode = raw.toUpperCase().startsWith("SYNC-");
+    const data = isCloudCode
+      ? await pullPartnerFromSupabase(raw)
+      : decodeCouplePayload(raw);
+
+    if (!data) {
+      alert(
+        isCloudCode
+          ? "Codice non trovato su Supabase. Assicurati che il/la partner abbia completato il profilo e sincronizzato."
+          : "Codice partner non valido."
+      );
       return;
     }
-    applyPartnerPayload(decoded, rawCode);
-    alert("Partner collegato con successo!");
+
+    const cleanDays = getCleanSortedDays(data.periodDays);
+    const lastISO =
+      data.lastPeriodISO && parseISODate(data.lastPeriodISO)
+        ? data.lastPeriodISO
+        : cleanDays.length
+          ? cleanDays[cleanDays.length - 1]
+          : "";
+    if (lastISO && !cleanDays.includes(lastISO)) {
+      cleanDays.push(lastISO);
+      cleanDays.sort();
+    }
+
+    state.partner = {
+      linked: true,
+      name: data.name || state.partner.name || "Partner",
+      hasCycle: Boolean(data.hasCycle),
+      lastPeriodISO: lastISO,
+      avgCycleLength: Math.min(50, Math.max(18, Number(data.avgCycleLength) || 28)),
+      periodDays: cleanDays,
+      syncCode: data.syncCode || raw
+    };
+    partnerMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+    saveState();
+    updateNavigationVisibility();
+    renderAll();
+    if (state.partner.hasCycle) switchTab("view-partner-cycle");
   } catch {
-    alert("Codice non riconosciuto. Usa un codice SYNC-..., CC-... o CCS-...");
+    alert("Codice partner non valido.");
   }
 });
 
@@ -1426,13 +1418,9 @@ document.getElementById("import-file").addEventListener("change", (e) => {
 applyTheme(state.theme || "rose");
 updateNavigationVisibility();
 renderAll();
-
 if (!state.profileCompleted) {
   openOnboarding();
 } else {
-  pushMyDataToCloud();
-  const partnerSyncCode = state.partner?.syncCode || "";
-  if (partnerSyncCode.toUpperCase().startsWith("SYNC-")) {
-    syncAndWatchPartner(partnerSyncCode);
-  }
+  pushMyDataToSupabase();
 }
+refreshLinkedPartnerFromSupabase();
