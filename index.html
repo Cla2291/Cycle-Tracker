@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it" data-theme="rose">
+<html lang="it" data-mode="light" data-accent="rose">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -63,7 +63,7 @@
             <label for="ob-last-period">Quando è iniziato il tuo ultimo ciclo? (opzionale)</label>
             <div class="date-input-wrap">
               <input type="text" id="ob-last-period" name="lastPeriod" inputmode="numeric" maxlength="10" placeholder="gg/mm/aaaa" autocomplete="off">
-              <button type="button" class="date-picker-btn" data-picker-for="ob-last-period" title="Scegli dal calendario" aria-label="Scegli data dal calendario">&#128197;</button>
+              <button type="button" class="date-picker-btn" data-picker-for="ob-last-period" title="Scegli dal calendario" aria-label="Scegli data dal calendario"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg></button>
               <input type="date" class="native-date-proxy" data-proxy-for="ob-last-period" tabindex="-1" aria-hidden="true">
             </div>
             <label class="inline-check">
@@ -96,7 +96,7 @@
               <input type="text" id="ob-partner-only-name" name="partnerOnlyName" placeholder="Nome (opz.)">
               <div class="date-input-wrap">
                 <input type="text" id="ob-partner-only-last-period" name="partnerOnlyLastPeriod" inputmode="numeric" maxlength="10" placeholder="gg/mm/aaaa" aria-label="Ultimo ciclo" autocomplete="off">
-                <button type="button" class="date-picker-btn" data-picker-for="ob-partner-only-last-period" title="Scegli dal calendario" aria-label="Scegli data dal calendario">&#128197;</button>
+                <button type="button" class="date-picker-btn" data-picker-for="ob-partner-only-last-period" title="Scegli dal calendario" aria-label="Scegli data dal calendario"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg></button>
                 <input type="date" class="native-date-proxy" data-proxy-for="ob-partner-only-last-period" tabindex="-1" aria-hidden="true">
               </div>
             </div>
@@ -167,14 +167,6 @@
           <p class="subtitle" id="header-subtitle">Locale e privato</p>
         </div>
       </div>
-
-      <div class="theme-picker" role="group" aria-label="Scegli colore tema">
-        <button type="button" class="theme-swatch active" data-theme-choice="rose" title="Rosa" aria-label="Tema Rosa"></button>
-        <button type="button" class="theme-swatch" data-theme-choice="lavender" title="Lavanda" aria-label="Tema Lavanda"></button>
-        <button type="button" class="theme-swatch" data-theme-choice="sage" title="Salvia" aria-label="Tema Verde Salvia"></button>
-        <button type="button" class="theme-swatch" data-theme-choice="ocean" title="Oceano" aria-label="Tema Blu Oceano"></button>
-        <button type="button" class="theme-swatch" data-theme-choice="dark" title="Nero" aria-label="Tema Nero"></button>
-      </div>
     </div>
   </header>
 
@@ -192,12 +184,12 @@
 
       <div class="card calendar-card">
         <div class="calendar-header">
-          <button type="button" class="icon-btn" id="prev-month-btn" aria-label="Mese precedente">&#8249;</button>
+          <button type="button" class="icon-btn" id="prev-month-btn" aria-label="Mese precedente"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
           <div class="month-title-wrap">
             <h3 id="calendar-month-label">Dicembre 2026</h3>
             <button type="button" class="today-link" id="go-today-btn">Oggi</button>
           </div>
-          <button type="button" class="icon-btn" id="next-month-btn" aria-label="Mese successivo">&#8250;</button>
+          <button type="button" class="icon-btn" id="next-month-btn" aria-label="Mese successivo"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg></button>
         </div>
 
         <div class="weekdays-grid" aria-hidden="true">
@@ -219,7 +211,7 @@
           <div class="day-inspector-body" id="selected-day-summary"></div>
 
           <button type="button" class="period-pill-btn period-action-full" id="toggle-period-btn" aria-pressed="false">
-            <span aria-hidden="true">&#128167;</span>
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path></svg>
             <span id="toggle-period-label">Registra giorno di flusso</span>
           </button>
         </div>
@@ -266,18 +258,26 @@
       </div>
 
       <div class="card history-card is-collapsed" id="cycle-history-card">
-        <div class="history-header">
-          <button type="button" class="history-fold-btn" id="toggle-my-history-btn" aria-expanded="false" aria-controls="cycle-history-body">
-            <span class="fold-chevron" aria-hidden="true">&#9662;</span>
-            <h3 id="cycle-history-title">Storico ciclo per anno</h3>
-          </button>
-          <div class="history-year-controls">
-            <button type="button" class="icon-btn" id="prev-history-year-btn" aria-label="Anno precedente">&#8249;</button>
-            <span class="history-year-badge" id="cycle-stats-summary">0 gg flusso</span>
-            <button type="button" class="icon-btn" id="next-history-year-btn" aria-label="Anno successivo">&#8250;</button>
+        <button type="button" class="history-fold-header" id="toggle-my-history-btn" aria-expanded="false" aria-controls="cycle-history-body">
+          <div class="history-fold-title-group">
+            <h3 id="cycle-history-title">Storico ciclo</h3>
+            <span class="history-year-pill" id="my-history-year-pill">2026</span>
           </div>
-        </div>
+          <div class="history-fold-meta">
+            <span class="history-compact-badge" id="cycle-stats-compact">0 gg</span>
+            <span class="fold-chevron" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
+          </div>
+        </button>
+
         <div class="history-collapsible-body" id="cycle-history-body" hidden>
+          <div class="history-toolbar">
+            <button type="button" class="icon-btn" id="prev-history-year-btn" aria-label="Anno precedente"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
+            <div class="history-toolbar-center">
+              <strong class="history-toolbar-year" id="my-history-toolbar-year">Anno 2026</strong>
+              <span class="muted" id="cycle-stats-summary">Nessun flusso · Media 28 gg</span>
+            </div>
+            <button type="button" class="icon-btn" id="next-history-year-btn" aria-label="Anno successivo"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg></button>
+          </div>
           <div class="history-months-grid" id="cycle-history-list"></div>
         </div>
       </div>
@@ -295,12 +295,12 @@
 
       <div class="card calendar-card">
         <div class="calendar-header">
-          <button type="button" class="icon-btn" id="prev-partner-month-btn" aria-label="Mese precedente partner">&#8249;</button>
+          <button type="button" class="icon-btn" id="prev-partner-month-btn" aria-label="Mese precedente partner"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
           <div class="month-title-wrap">
             <h3 id="partner-calendar-title">Calendario partner</h3>
             <span class="muted" id="partner-month-label"></span>
           </div>
-          <button type="button" class="icon-btn" id="next-partner-month-btn" aria-label="Mese successivo partner">&#8250;</button>
+          <button type="button" class="icon-btn" id="next-partner-month-btn" aria-label="Mese successivo partner"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg></button>
         </div>
         <div class="weekdays-grid" aria-hidden="true">
           <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
@@ -321,18 +321,26 @@
       </div>
 
       <div class="card history-card is-collapsed" id="partner-history-card">
-        <div class="history-header">
-          <button type="button" class="history-fold-btn" id="toggle-partner-history-btn" aria-expanded="false" aria-controls="partner-history-body">
-            <span class="fold-chevron" aria-hidden="true">&#9662;</span>
-            <h3 id="partner-history-title">Storico ciclo per anno</h3>
-          </button>
-          <div class="history-year-controls">
-            <button type="button" class="icon-btn" id="prev-partner-history-year-btn" aria-label="Anno precedente partner">&#8249;</button>
-            <span class="history-year-badge" id="partner-stats-summary">0 gg flusso</span>
-            <button type="button" class="icon-btn" id="next-partner-history-year-btn" aria-label="Anno successivo partner">&#8250;</button>
+        <button type="button" class="history-fold-header" id="toggle-partner-history-btn" aria-expanded="false" aria-controls="partner-history-body">
+          <div class="history-fold-title-group">
+            <h3 id="partner-history-title">Storico partner</h3>
+            <span class="history-year-pill" id="partner-history-year-pill">2026</span>
           </div>
-        </div>
+          <div class="history-fold-meta">
+            <span class="history-compact-badge" id="partner-stats-compact">0 gg</span>
+            <span class="fold-chevron" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
+          </div>
+        </button>
+
         <div class="history-collapsible-body" id="partner-history-body" hidden>
+          <div class="history-toolbar">
+            <button type="button" class="icon-btn" id="prev-partner-history-year-btn" aria-label="Anno precedente partner"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
+            <div class="history-toolbar-center">
+              <strong class="history-toolbar-year" id="partner-history-toolbar-year">Anno 2026</strong>
+              <span class="muted" id="partner-stats-summary">Nessun flusso · Media 28 gg</span>
+            </div>
+            <button type="button" class="icon-btn" id="next-partner-history-year-btn" aria-label="Anno successivo partner"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg></button>
+          </div>
           <div class="history-months-grid" id="partner-history-list"></div>
         </div>
       </div>
@@ -345,7 +353,7 @@
             <input type="text" id="partner-edit-name" placeholder="Nome partner">
             <div class="date-input-wrap">
               <input type="text" id="partner-last-period" inputmode="numeric" maxlength="10" placeholder="gg/mm/aaaa" aria-label="Ultimo ciclo partner" autocomplete="off">
-              <button type="button" class="date-picker-btn" data-picker-for="partner-last-period" title="Scegli dal calendario" aria-label="Scegli data dal calendario">&#128197;</button>
+              <button type="button" class="date-picker-btn" data-picker-for="partner-last-period" title="Scegli dal calendario" aria-label="Scegli data dal calendario"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg></button>
               <input type="date" class="native-date-proxy" data-proxy-for="partner-last-period" tabindex="-1" aria-hidden="true">
             </div>
           </div>
@@ -367,6 +375,49 @@
             <p class="muted" id="profile-summary-text">Non configurato</p>
           </div>
           <button type="button" class="btn btn-outline" id="edit-profile-btn">Modifica profilo</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div>
+          <h3>Aspetto e tema</h3>
+          <p class="muted">Scegli prima tra tema chiaro o scuro, poi personalizza il colore principale.</p>
+        </div>
+
+        <div class="field-group">
+          <label>Modalità schermo</label>
+          <div class="mode-segmented" role="group" aria-label="Scegli tema chiaro o scuro">
+            <button type="button" class="mode-option-btn active" data-mode-choice="light" aria-pressed="true">
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg>
+              <span>Chiaro</span>
+            </button>
+            <button type="button" class="mode-option-btn" data-mode-choice="dark" aria-pressed="false">
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>
+              <span>Scuro</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label>Colore del tema</label>
+          <div class="accent-grid" role="group" aria-label="Scegli colore del tema">
+            <button type="button" class="accent-choice-btn active" data-accent-choice="rose" aria-pressed="true">
+              <span class="accent-swatch-circle" data-swatch="rose"><svg class="ui-icon swatch-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+              <span>Rosa</span>
+            </button>
+            <button type="button" class="accent-choice-btn" data-accent-choice="lavender" aria-pressed="false">
+              <span class="accent-swatch-circle" data-swatch="lavender"><svg class="ui-icon swatch-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+              <span>Lavanda</span>
+            </button>
+            <button type="button" class="accent-choice-btn" data-accent-choice="sage" aria-pressed="false">
+              <span class="accent-swatch-circle" data-swatch="sage"><svg class="ui-icon swatch-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+              <span>Salvia</span>
+            </button>
+            <button type="button" class="accent-choice-btn" data-accent-choice="ocean" aria-pressed="false">
+              <span class="accent-swatch-circle" data-swatch="ocean"><svg class="ui-icon swatch-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+              <span>Oceano</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -417,15 +468,15 @@
 
   <nav class="bottom-nav" id="bottom-nav" aria-label="Navigazione principale">
     <button type="button" class="nav-item active" data-target="view-my-cycle" id="nav-my-cycle">
-      <span class="nav-icon" aria-hidden="true">&#128197;</span>
+      <span class="nav-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg></span>
       <span>Il mio ciclo</span>
     </button>
     <button type="button" class="nav-item" data-target="view-partner-cycle" id="nav-partner-cycle">
-      <span class="nav-icon" aria-hidden="true">&#129309;</span>
+      <span class="nav-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span>
       <span>Partner</span>
     </button>
     <button type="button" class="nav-item" data-target="view-profile" id="nav-profile">
-      <span class="nav-icon" aria-hidden="true">&#128100;</span>
+      <span class="nav-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></span>
       <span>Profilo</span>
     </button>
   </nav>

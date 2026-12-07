@@ -4,6 +4,8 @@ const SUPABASE_KEY = "sb_publishable_Gy97lfaRfRNB4nVHWlVEaw_LEkJ7HNZ";
 
 const defaultState = {
   profileCompleted: false,
+  colorMode: "light",
+  accentColor: "rose",
   theme: "rose",
   myShareCode: "",
   mySyncId: "",
@@ -196,9 +198,22 @@ function loadState() {
     if (!raw) return cloneDefaultState();
     const parsed = JSON.parse(raw);
     const base = cloneDefaultState();
+    let colorMode = parsed.colorMode === "dark" ? "dark" : "light";
+    let accentColor = ["rose", "lavender", "sage", "ocean"].includes(parsed.accentColor)
+      ? parsed.accentColor
+      : "rose";
+    if (!parsed.colorMode && parsed.theme) {
+      if (parsed.theme === "dark") {
+        colorMode = "dark";
+      } else if (["rose", "lavender", "sage", "ocean"].includes(parsed.theme)) {
+        accentColor = parsed.theme;
+      }
+    }
     return {
       ...base,
       ...parsed,
+      colorMode,
+      accentColor,
       profile: { ...base.profile, ...(parsed.profile || {}) },
       partner: {
         ...base.partner,
@@ -714,19 +729,38 @@ function getDayPhaseInfo(iso, periodSet, pred) {
   };
 }
 
-// TEMA
-function applyTheme(themeName) {
-  const validTheme = themeName || "rose";
-  state.theme = validTheme;
-  document.documentElement.setAttribute("data-theme", validTheme);
-  document.querySelectorAll(".theme-swatch").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.themeChoice === validTheme);
+// TEMA (CHIARO / SCURO + COLORE ACCENTO)
+function applyAppearance(mode = state.colorMode, accent = state.accentColor) {
+  const validMode = mode === "dark" ? "dark" : "light";
+  const validAccent = ["rose", "lavender", "sage", "ocean"].includes(accent) ? accent : "rose";
+  state.colorMode = validMode;
+  state.accentColor = validAccent;
+  state.theme = validMode === "dark" ? "dark" : validAccent;
+
+  document.documentElement.setAttribute("data-mode", validMode);
+  document.documentElement.setAttribute("data-accent", validAccent);
+
+  document.querySelectorAll(".mode-option-btn").forEach((btn) => {
+    const isActive = btn.dataset.modeChoice === validMode;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-pressed", String(isActive));
   });
+
+  document.querySelectorAll(".accent-choice-btn").forEach((btn) => {
+    const isActive = btn.dataset.accentChoice === validAccent;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-pressed", String(isActive));
+  });
+
   saveState();
 }
 
-document.querySelectorAll(".theme-swatch").forEach((btn) => {
-  btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice));
+document.querySelectorAll(".mode-option-btn").forEach((btn) => {
+  btn.addEventListener("click", () => applyAppearance(btn.dataset.modeChoice, state.accentColor));
+});
+
+document.querySelectorAll(".accent-choice-btn").forEach((btn) => {
+  btn.addEventListener("click", () => applyAppearance(state.colorMode, btn.dataset.accentChoice));
 });
 
 // NAVIGAZIONE & VISIBILITA' SCHEDE
@@ -1043,7 +1077,7 @@ confirmDeleteAccountBtn.addEventListener("click", () => {
   partnerSelectedDateISO = todayISO;
   historyYear = today.getFullYear();
   closeDeleteAccountModal();
-  applyTheme("rose");
+  applyAppearance("light", "rose");
   updateNavigationVisibility();
   renderAll();
   openOnboarding();
@@ -1077,11 +1111,15 @@ function renderAll() {
   renderSelectedDayForm();
   renderYearlyHistoryGrid({
     titleEl: document.getElementById("cycle-history-title"),
+    yearPillEl: document.getElementById("my-history-year-pill"),
+    toolbarYearEl: document.getElementById("my-history-toolbar-year"),
+    compactBadgeEl: document.getElementById("cycle-stats-compact"),
     listEl: document.getElementById("cycle-history-list"),
     summaryEl: document.getElementById("cycle-stats-summary"),
     daysArray: state.periodDays,
     cycles,
-    avgCycle
+    avgCycle,
+    prefixLabel: "Storico ciclo"
   });
   renderPartnerSection();
 
@@ -1274,7 +1312,11 @@ function renderDayLogSummary(summaryEl, log, emptyText = "Nessuna nota o sintomo
   if (log.notes && log.notes.trim()) {
     const noteEl = document.createElement("p");
     noteEl.className = "day-summary-note";
-    noteEl.textContent = `📝 ${log.notes.trim()}`;
+    noteEl.innerHTML =
+      '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>';
+    const textSpan = document.createElement("span");
+    textSpan.textContent = log.notes.trim();
+    noteEl.appendChild(textSpan);
     summaryEl.appendChild(noteEl);
   }
 }
@@ -1378,8 +1420,21 @@ document.getElementById("next-partner-history-year-btn").addEventListener("click
   renderAll();
 });
 
-function renderYearlyHistoryGrid({ titleEl, listEl, summaryEl, daysArray, cycles, avgCycle, prefixLabel = "Storico ciclo" }) {
-  titleEl.textContent = `${prefixLabel} per anno ${historyYear}`;
+function renderYearlyHistoryGrid({
+  titleEl,
+  yearPillEl,
+  toolbarYearEl,
+  compactBadgeEl,
+  listEl,
+  summaryEl,
+  daysArray,
+  cycles,
+  avgCycle,
+  prefixLabel = "Storico ciclo"
+}) {
+  if (titleEl) titleEl.textContent = prefixLabel;
+  if (yearPillEl) yearPillEl.textContent = String(historyYear);
+  if (toolbarYearEl) toolbarYearEl.textContent = `Anno ${historyYear}`;
 
   const yearPrefix = `${historyYear}-`;
   const yearPeriodDays = getCleanSortedDays(daysArray).filter((iso) => iso.startsWith(yearPrefix));
@@ -1387,6 +1442,10 @@ function renderYearlyHistoryGrid({ titleEl, listEl, summaryEl, daysArray, cycles
   const yearCycles = (cycles || []).filter(
     (c) => c.start.getFullYear() === historyYear || c.end.getFullYear() === historyYear
   );
+
+  if (compactBadgeEl) {
+    compactBadgeEl.textContent = `${yearPeriodDays.length} gg`;
+  }
 
   summaryEl.textContent = yearPeriodDays.length
     ? `${yearPeriodDays.length} ${yearPeriodDays.length === 1 ? "giorno" : "giorni"} · Media ${avgCycle} gg`
@@ -1490,6 +1549,9 @@ function renderPartnerSection() {
 
   renderYearlyHistoryGrid({
     titleEl: document.getElementById("partner-history-title"),
+    yearPillEl: document.getElementById("partner-history-year-pill"),
+    toolbarYearEl: document.getElementById("partner-history-toolbar-year"),
+    compactBadgeEl: document.getElementById("partner-stats-compact"),
     listEl: document.getElementById("partner-history-list"),
     summaryEl: document.getElementById("partner-stats-summary"),
     daysArray: p.linked && p.hasCycle ? pDaysList : [],
@@ -1696,11 +1758,15 @@ function autoSaveCurrentDayLog({ immediatePush = true } = {}) {
   renderMyDayInspector(pred, myPeriodSet);
   renderYearlyHistoryGrid({
     titleEl: document.getElementById("cycle-history-title"),
+    yearPillEl: document.getElementById("my-history-year-pill"),
+    toolbarYearEl: document.getElementById("my-history-toolbar-year"),
+    compactBadgeEl: document.getElementById("cycle-stats-compact"),
     listEl: document.getElementById("cycle-history-list"),
     summaryEl: document.getElementById("cycle-stats-summary"),
     daysArray: state.periodDays,
     cycles,
-    avgCycle
+    avgCycle,
+    prefixLabel: "Storico ciclo"
   });
   flashAutosaveStatus();
 }
@@ -1895,7 +1961,13 @@ document.getElementById("import-file").addEventListener("change", (e) => {
           imported.dailyLogs && typeof imported.dailyLogs === "object" ? imported.dailyLogs : {}
       };
       saveState();
-      applyTheme(state.theme || "rose");
+      const importedMode = imported.colorMode === "dark" || imported.theme === "dark" ? "dark" : "light";
+      const importedAccent = ["rose", "lavender", "sage", "ocean"].includes(imported.accentColor)
+        ? imported.accentColor
+        : ["rose", "lavender", "sage", "ocean"].includes(imported.theme)
+          ? imported.theme
+          : "rose";
+      applyAppearance(importedMode, importedAccent);
       updateNavigationVisibility();
       renderAll();
     } catch {
@@ -1913,7 +1985,7 @@ document.getElementById("import-file").addEventListener("change", (e) => {
 
 // AVVIO
 initItalianDateInputs();
-applyTheme(state.theme || "rose");
+applyAppearance(state.colorMode, state.accentColor);
 updateNavigationVisibility();
 renderAll();
 if (!state.profileCompleted) {
